@@ -1,0 +1,10 @@
+.DS_Store
+build/
+dist/
+*.dmg
+*.zip
+*.iconset/
+.build/
+.swiftpm/
+*.swp
+*~

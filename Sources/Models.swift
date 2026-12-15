@@ -1,0 +1,226 @@
+import Foundation
+import SwiftUI
+
+// MARK: - Window Quota Data
+
+struct QuotaWindow: Identifiable, Equatable, Codable {
+    var id: String { label }
+    let label: String               // "5h" or "1w"
+    let remainingPercent: Double?   // 0...100, nil if not enforced / unavailable
+    let resetDate: Date?            // nil if untouched (epoch 0) or not applicable
+    let statusNote: String?         // e.g. "满额", "未限制"
+
+    var clampedFraction: Double {
+        guard let pct = remainingPercent else { return 0 }
+        return min(max(pct / 100.0, 0.0), 1.0)
+    }
+
+    var formattedPercent: String {
+        guard let pct = remainingPercent else { return "—" }
+        let rounded = Int(pct.rounded())
+        return "\(rounded)%"
+    }
+
+    func formattedResetCountdown(now: Date = Date()) -> String {
+        if let note = statusNote, remainingPercent == nil {
+            return note
+        }
+        guard let reset = resetDate else {
+            if let pct = remainingPercent, pct >= 99.9 {
+                return "满额"
+            }
+            return statusNote ?? "—"
+        }
+        let remaining = reset.timeIntervalSince(now)
+        if remaining <= 0 {
+            if let pct = remainingPercent, pct >= 99.9 {
+                return "满额"
+            }
+            return "即将重置"
+        }
+        return Self.formatDuration(remaining)
+    }
+
+    func formattedResetWallClock(now: Date = Date()) -> String? {
+        guard let reset = resetDate else { return nil }
+        let df = DateFormatter()
+        if Calendar.current.isDate(reset, inSameDayAs: now) {
+            df.dateFormat = "今天 HH:mm"
+        } else {
+            df.dateFormat = "MM/dd HH:mm"
+        }
+        return df.string(from: reset)
+    }
+
+    static func formatDuration(_ seconds: TimeInterval) -> String {
+        let totalMinutes = max(1, Int(ceil(seconds / 60.0)))
+        let days = totalMinutes / (60 * 24)
+        let hours = (totalMinutes % (60 * 24)) / 60
+        let minutes = totalMinutes % 60
+
+        if days > 0 {
+            return hours > 0 ? "\(days)d \(hours)h" : "\(days)d"
+        } else if hours > 0 {
+            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+        } else {
+            return "\(minutes)m"
+        }
+    }
+
+    var healthColor: Color {
+        guard let pct = remainingPercent else {
+            return Color.secondary.opacity(0.45)
+        }
+        if pct >= 50 {
+            return Color(red: 0.20, green: 0.82, blue: 0.56) // Emerald
+        } else if pct >= 20 {
+            return Color(red: 0.98, green: 0.72, blue: 0.22) // Amber
+        } else {
+            return Color(red: 0.98, green: 0.36, blue: 0.36) // Coral Red
+        }
+    }
+}
+
+// MARK: - Antigravity Models
+
+struct AntigravityGroupQuota: Identifiable, Equatable, Codable {
+    var id: String { name }
+    let name: String
+    let displayTitle: String
+    let subtitle: String?
+    let fiveHour: QuotaWindow
+    let weekly: QuotaWindow
+}
+
+struct AntigravitySnapshot: Equatable, Codable {
+    let planType: String?
+    let groups: [AntigravityGroupQuota]
+    let fetchedAt: Date
+    let errorMessage: String?
+
+    init(planType: String? = "pro", groups: [AntigravityGroupQuota], fetchedAt: Date, errorMessage: String?) {
+        self.planType = planType
+        self.groups = groups
+        self.fetchedAt = fetchedAt
+        self.errorMessage = errorMessage
+    }
+
+    var formattedPlan: String? {
+        guard let plan = planType, !plan.isEmpty else { return nil }
+        return plan.uppercased()
+    }
+
+    var primaryFiveHourPercent: Int? {
+        guard let pct = groups.first?.fiveHour.remainingPercent else { return nil }
+        return Int(pct.rounded())
+    }
+
+    var primaryWeeklyPercent: Int? {
+        guard let pct = groups.first?.weekly.remainingPercent else { return nil }
+        return Int(pct.rounded())
+    }
+}
+
+// MARK: - Codex Models
+
+struct CodexSnapshot: Equatable, Codable {
+    let planType: String?
+    let fiveHour: QuotaWindow
+    let weekly: QuotaWindow
+    let creditsBalance: Double?
+    let hasCredits: Bool
+    let unlimitedCredits: Bool
+    let fetchedAt: Date
+    let errorMessage: String?
+
+    var formattedPlan: String? {
+        guard let plan = planType, !plan.isEmpty else { return nil }
+        return plan.uppercased()
+    }
+
+    var formattedCredits: String? {
+        if unlimitedCredits { return "Unlimited" }
+        guard hasCredits, let bal = creditsBalance else { return nil }
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.maximumFractionDigits = 0
+        let str = formatter.string(from: NSNumber(value: bal)) ?? "\(Int(bal))"
+        return "\(str) cr"
+    }
+
+    var headlinePercent: Int? {
+        if let five = fiveHour.remainingPercent {
+            return Int(five.rounded())
+        }
+        if let week = weekly.remainingPercent {
+            return Int(week.rounded())
+        }
+        return nil
+    }
+}
+
+// MARK: - App Preferences
+
+enum WidgetPinMode: String, CaseIterable, Identifiable {
+    case desktop
+    case floating
+    case normal
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .desktop: return "贴在桌面"
+        case .floating: return "置顶悬浮"
+        case .normal: return "普通窗口"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .desktop: return "macwindow.on.rectangle"
+        case .floating: return "pin.fill"
+        case .normal: return "macwindow"
+        }
+    }
+}
+
+enum WidgetAppearance: String, CaseIterable, Identifiable {
+    case system
+    case dark
+    case light
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: return "跟随系统"
+        case .dark: return "深色"
+        case .light: return "浅色"
+        }
+    }
+}
+
+enum DashboardTab: String, CaseIterable, Identifiable {
+    case overview
+    case widget
+    case settings
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overview: return "额度总览"
+        case .widget: return "桌面小组件"
+        case .settings: return "同步与偏好"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .overview: return "gauge.with.dots.needle.67percent"
+        case .widget: return "rectangle.3.group"
+        case .settings: return "gearshape"
+        }
+    }
+}
