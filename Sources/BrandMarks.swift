@@ -121,9 +121,14 @@ struct OpenAIBlossomShape: Shape {
 // MARK: - Unified Brand Mark View
 
 struct BrandMarkView: View {
+    @Environment(\.colorScheme) private var colorScheme
     let brand: ModelBrand
     var size: CGFloat = 18
-    var tint: Color = .white
+    var forceLightOnDark: Bool = false
+
+    private var useDarkPalette: Bool {
+        forceLightOnDark || colorScheme == .dark
+    }
 
     var body: some View {
         switch brand {
@@ -131,38 +136,53 @@ struct BrandMarkView: View {
             GeminiStarShape()
                 .fill(
                     LinearGradient(
-                        colors: [Color.white, Color(red: 0.72, green: 0.90, blue: 1.0)],
+                        colors: useDarkPalette
+                            ? [Color.white, Color(red: 0.72, green: 0.90, blue: 1.0)]
+                            : [Color(red: 0.12, green: 0.52, blue: 0.96), Color(red: 0.38, green: 0.28, blue: 0.88)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
                 .frame(width: size, height: size)
-                .shadow(color: Color(red: 0.35, green: 0.78, blue: 1.0).opacity(0.45), radius: 2)
+                .shadow(
+                    color: useDarkPalette ? Color(red: 0.35, green: 0.78, blue: 1.0).opacity(0.45) : .clear,
+                    radius: 2
+                )
 
         case .claude:
             ClaudeSunburstShape()
                 .fill(
                     LinearGradient(
-                        colors: [Color(red: 1.0, green: 0.92, blue: 0.80), Color(red: 1.0, green: 0.72, blue: 0.44)],
+                        colors: useDarkPalette
+                            ? [Color(red: 1.0, green: 0.92, blue: 0.80), Color(red: 1.0, green: 0.72, blue: 0.44)]
+                            : [Color(red: 0.88, green: 0.48, blue: 0.08), Color(red: 0.78, green: 0.26, blue: 0.14)],
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
                 .frame(width: size, height: size)
-                .shadow(color: Color(red: 1.0, green: 0.65, blue: 0.28).opacity(0.40), radius: 2)
+                .shadow(
+                    color: useDarkPalette ? Color(red: 1.0, green: 0.65, blue: 0.28).opacity(0.40) : .clear,
+                    radius: 2
+                )
 
         case .codex:
             OpenAIBlossomShape()
                 .stroke(
                     LinearGradient(
-                        colors: [Color.white, Color(red: 0.72, green: 0.98, blue: 0.86)],
+                        colors: useDarkPalette
+                            ? [Color.white, Color(red: 0.72, green: 0.98, blue: 0.86)]
+                            : [Color(red: 0.04, green: 0.62, blue: 0.42), Color(red: 0.04, green: 0.48, blue: 0.52)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
                     style: StrokeStyle(lineWidth: max(1.4, size * 0.115), lineCap: .round, lineJoin: .round)
                 )
                 .frame(width: size, height: size)
-                .shadow(color: Color(red: 0.22, green: 0.92, blue: 0.56).opacity(0.40), radius: 2)
+                .shadow(
+                    color: useDarkPalette ? Color(red: 0.22, green: 0.92, blue: 0.56).opacity(0.40) : .clear,
+                    radius: 2
+                )
         }
     }
 }

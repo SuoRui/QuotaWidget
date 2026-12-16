@@ -67,6 +67,8 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
     <key>CFBundleExecutable</key>
     <string>QuotaWidget</string>
     <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
+    <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.quotawidget</string>
@@ -83,9 +85,9 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.2</string>
+    <string>1.2.3</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>13</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -140,6 +142,8 @@ cat > "$EXT_CONTENTS/Info.plist" << 'EOF'
     <key>CFBundleExecutable</key>
     <string>QuotaWidgetExtension</string>
     <key>CFBundleIconFile</key>
+    <string>AppIcon.icns</string>
+    <key>CFBundleIconName</key>
     <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.local.quotawidget.extension</string>
@@ -154,9 +158,9 @@ cat > "$EXT_CONTENTS/Info.plist" << 'EOF'
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.2</string>
+    <string>1.2.3</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>13</string>
     <key>DTPlatformName</key>
     <string>macosx</string>
     <key>LSMinimumSystemVersion</key>

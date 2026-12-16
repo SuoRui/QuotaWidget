@@ -32,32 +32,48 @@ private struct FloatingProviderTheme {
     let outerEnd: Color
     let innerStart: Color   // 1w ring
     let innerEnd: Color
+    let lightOuterText: Color
+    let lightInnerText: Color
+
+    func outerLabelColor(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? outerStart : lightOuterText
+    }
+
+    func innerLabelColor(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? innerStart : lightInnerText
+    }
 
     static let antigravityGemini = FloatingProviderTheme(
         title: "Gemini",
         brand: .gemini,
-        outerStart: Color(red: 0.24, green: 0.80, blue: 1.00),
-        outerEnd: Color(red: 0.26, green: 0.52, blue: 1.00),
-        innerStart: Color(red: 0.54, green: 0.46, blue: 1.00),
-        innerEnd: Color(red: 0.42, green: 0.34, blue: 0.96)
+        outerStart: Color(red: 0.20, green: 0.76, blue: 1.00),
+        outerEnd: Color(red: 0.22, green: 0.48, blue: 0.98),
+        innerStart: Color(red: 0.52, green: 0.44, blue: 0.98),
+        innerEnd: Color(red: 0.40, green: 0.30, blue: 0.92),
+        lightOuterText: Color(red: 0.02, green: 0.50, blue: 0.86),
+        lightInnerText: Color(red: 0.34, green: 0.24, blue: 0.84)
     )
 
     static let antigravityClaude = FloatingProviderTheme(
         title: "Claude",
         brand: .claude,
-        outerStart: Color(red: 1.00, green: 0.76, blue: 0.24),
-        outerEnd: Color(red: 0.98, green: 0.56, blue: 0.16),
-        innerStart: Color(red: 1.00, green: 0.48, blue: 0.36),
-        innerEnd: Color(red: 0.94, green: 0.34, blue: 0.32)
+        outerStart: Color(red: 0.99, green: 0.72, blue: 0.18),
+        outerEnd: Color(red: 0.96, green: 0.52, blue: 0.12),
+        innerStart: Color(red: 0.98, green: 0.44, blue: 0.32),
+        innerEnd: Color(red: 0.90, green: 0.30, blue: 0.26),
+        lightOuterText: Color(red: 0.80, green: 0.46, blue: 0.02),
+        lightInnerText: Color(red: 0.82, green: 0.26, blue: 0.18)
     )
 
     static let codex = FloatingProviderTheme(
         title: "Codex",
         brand: .codex,
-        outerStart: Color(red: 0.22, green: 0.92, blue: 0.56),
-        outerEnd: Color(red: 0.12, green: 0.78, blue: 0.50),
-        innerStart: Color(red: 0.18, green: 0.84, blue: 0.78),
-        innerEnd: Color(red: 0.08, green: 0.66, blue: 0.72)
+        outerStart: Color(red: 0.18, green: 0.86, blue: 0.52),
+        outerEnd: Color(red: 0.10, green: 0.72, blue: 0.46),
+        innerStart: Color(red: 0.14, green: 0.78, blue: 0.72),
+        innerEnd: Color(red: 0.06, green: 0.62, blue: 0.68),
+        lightOuterText: Color(red: 0.04, green: 0.58, blue: 0.36),
+        lightInnerText: Color(red: 0.04, green: 0.52, blue: 0.56)
     )
 }
 
@@ -73,6 +89,7 @@ private struct FloatingRingItem: Identifiable {
 // MARK: - Main Floating Desktop Widget View (Batteries Translucent Dual-Ring Style)
 
 struct QuotaWidgetView: View {
+    @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var viewModel: QuotaViewModel
     var onOpenDashboard: () -> Void
     var onResetPosition: () -> Void
@@ -124,12 +141,15 @@ struct QuotaWidgetView: View {
                     ProgressView().controlSize(.small)
                     Text("正在同步 Antigravity 与 Codex 额度...")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.75))
+                        .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 112)
             } else {
                 HStack(spacing: 8) {
                     ForEach(ringItems) { item in
+                        let outerTint = item.theme.outerLabelColor(for: colorScheme)
+                        let innerTint = item.theme.innerLabelColor(for: colorScheme)
+
                         VStack(spacing: 6) {
                             FloatingDualRingGauge(
                                 theme: item.theme,
@@ -140,25 +160,25 @@ struct QuotaWidgetView: View {
                             HStack(spacing: 4) {
                                 Text(item.theme.title)
                                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.90))
+                                    .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 if let badge = item.badgeText {
                                     Text(badge)
                                         .font(.system(size: 8, weight: .bold, design: .rounded))
-                                        .foregroundStyle(item.theme.outerStart)
+                                        .foregroundStyle(outerTint)
                                         .padding(.horizontal, 4)
                                         .padding(.vertical, 1)
-                                        .background(Capsule().fill(item.theme.outerStart.opacity(0.20)))
+                                        .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.20 : 0.14)))
                                 }
                             }
 
                             HStack(spacing: 3) {
                                 Text(item.fiveHour.formattedPercent)
-                                    .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.outerStart)
+                                    .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.secondary.opacity(0.65) : outerTint)
                                 Text("/")
-                                    .foregroundStyle(Color.white.opacity(0.32))
+                                    .foregroundStyle(Color.secondary.opacity(0.45))
                                 Text(item.weekly.formattedPercent)
-                                    .foregroundStyle(item.weekly.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.innerStart)
+                                    .foregroundStyle(item.weekly.remainingPercent == nil ? Color.secondary.opacity(0.65) : innerTint)
                             }
                             .font(.system(size: 12.5, weight: .bold, design: .rounded))
                             .monospacedDigit()
@@ -180,11 +200,9 @@ struct QuotaWidgetView: View {
             RoundedRectangle(cornerRadius: 26, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.32),
-                            Color.white.opacity(0.10),
-                            Color.white.opacity(0.18)
-                        ],
+                        colors: colorScheme == .dark
+                            ? [Color.white.opacity(0.30), Color.white.opacity(0.08), Color.white.opacity(0.16)]
+                            : [Color.black.opacity(0.14), Color.black.opacity(0.06), Color.black.opacity(0.10)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -201,7 +219,7 @@ struct QuotaWidgetView: View {
     private var cardBackground: some View {
         ZStack {
             VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
-            Color.black.opacity(0.24)
+            colorScheme == .dark ? Color.black.opacity(0.22) : Color.white.opacity(0.18)
         }
     }
 
@@ -212,15 +230,15 @@ struct QuotaWidgetView: View {
             Circle()
                 .fill(statusDotColor)
                 .frame(width: 6, height: 6)
-                .shadow(color: statusDotColor.opacity(0.6), radius: 2.5)
+                .shadow(color: statusDotColor.opacity(0.5), radius: 2.5)
 
             Text("外环 5h · 内环 1w")
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.62))
+                .foregroundStyle(.secondary)
 
             Text("· \(viewModel.relativeUpdatedText)")
                 .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.46))
+                .foregroundStyle(.tertiary)
                 .monospacedDigit()
 
             Spacer()
@@ -269,7 +287,7 @@ struct QuotaWidgetView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(isActive ? Color(red: 0.24, green: 0.80, blue: 1.0) : Color.white.opacity(0.78))
+                .foregroundStyle(isActive ? Color.accentColor : Color.secondary)
                 .rotationEffect(.degrees(isSpinning ? 360 : 0))
                 .animation(
                     isSpinning ? .linear(duration: 0.9).repeatForever(autoreverses: false) : .default,
@@ -277,7 +295,7 @@ struct QuotaWidgetView: View {
                 )
                 .frame(width: 20, height: 20)
                 .background(
-                    Circle().fill(Color.white.opacity(isActive ? 0.18 : 0.10))
+                    Circle().fill(isActive ? Color.accentColor.opacity(0.18) : Color.primary.opacity(0.08))
                 )
         }
         .buttonStyle(.plain)
@@ -330,9 +348,9 @@ struct QuotaWidgetView: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(.secondary)
                 .frame(width: 20, height: 20)
-                .background(Circle().fill(Color.white.opacity(0.10)))
+                .background(Circle().fill(Color.primary.opacity(0.08)))
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
@@ -344,6 +362,7 @@ struct QuotaWidgetView: View {
 // MARK: - Dual Concentric Ring Gauge (Floating Card)
 
 private struct FloatingDualRingGauge: View {
+    @Environment(\.colorScheme) private var colorScheme
     let theme: FloatingProviderTheme
     let fiveHour: QuotaWindow
     let weekly: QuotaWindow
@@ -361,7 +380,7 @@ private struct FloatingDualRingGauge: View {
             // Outer ring: 5h
             if fiveHour.remainingPercent != nil {
                 Circle()
-                    .stroke(Color.white.opacity(0.15), lineWidth: outerStroke)
+                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.15 : 0.10), lineWidth: outerStroke)
                     .frame(width: outerDiameter, height: outerDiameter)
 
                 Circle()
@@ -375,12 +394,12 @@ private struct FloatingDualRingGauge: View {
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: outerDiameter, height: outerDiameter)
-                    .shadow(color: theme.outerStart.opacity(0.35), radius: 3)
+                    .shadow(color: colorScheme == .dark ? theme.outerStart.opacity(0.35) : .clear, radius: 3)
                     .animation(.spring(response: 0.45, dampingFraction: 0.85), value: fiveHour.clampedFraction)
             } else {
                 Circle()
                     .stroke(
-                        theme.outerStart.opacity(0.28),
+                        theme.outerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.30 : 0.36),
                         style: StrokeStyle(lineWidth: outerStroke * 0.72, lineCap: .round, dash: [4, 5])
                     )
                     .frame(width: outerDiameter, height: outerDiameter)
@@ -389,7 +408,7 @@ private struct FloatingDualRingGauge: View {
             // Inner ring: 1w
             if weekly.remainingPercent != nil {
                 Circle()
-                    .stroke(Color.white.opacity(0.13), lineWidth: innerStroke)
+                    .stroke(Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.09), lineWidth: innerStroke)
                     .frame(width: innerDiameter, height: innerDiameter)
 
                 Circle()
@@ -403,12 +422,12 @@ private struct FloatingDualRingGauge: View {
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: innerDiameter, height: innerDiameter)
-                    .shadow(color: theme.innerStart.opacity(0.30), radius: 2.5)
+                    .shadow(color: colorScheme == .dark ? theme.innerStart.opacity(0.30) : .clear, radius: 2.5)
                     .animation(.spring(response: 0.45, dampingFraction: 0.85), value: weekly.clampedFraction)
             } else {
                 Circle()
                     .stroke(
-                        theme.innerStart.opacity(0.25),
+                        theme.innerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.25 : 0.34),
                         style: StrokeStyle(lineWidth: innerStroke * 0.72, lineCap: .round, dash: [3, 4])
                     )
                     .frame(width: innerDiameter, height: innerDiameter)

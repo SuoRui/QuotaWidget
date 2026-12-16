@@ -35,40 +35,52 @@ private enum SharedCacheReader {
 private struct ProviderRingTheme {
     let title: String
     let brand: ModelBrand
-    let outerStart: Color   // 5h ring
+    let outerStart: Color       // 5h ring
     let outerEnd: Color
-    let innerStart: Color   // 1w ring
+    let innerStart: Color       // 1w ring
     let innerEnd: Color
-    let labelTint: Color
+    let lightOuterText: Color   // High-contrast 5h label & badge in Light Mode
+    let lightInnerText: Color   // High-contrast 1w label in Light Mode
+
+    func outerLabelColor(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? outerStart : lightOuterText
+    }
+
+    func innerLabelColor(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? innerStart : lightInnerText
+    }
 
     static let antigravityGemini = ProviderRingTheme(
         title: "Gemini",
         brand: .gemini,
-        outerStart: Color(red: 0.24, green: 0.80, blue: 1.00),  // Sky Cyan (5h)
-        outerEnd: Color(red: 0.26, green: 0.52, blue: 1.00),
-        innerStart: Color(red: 0.54, green: 0.46, blue: 1.00),  // Electric Indigo (1w)
-        innerEnd: Color(red: 0.42, green: 0.34, blue: 0.96),
-        labelTint: Color(red: 0.45, green: 0.82, blue: 1.00)
+        outerStart: Color(red: 0.20, green: 0.76, blue: 1.00),
+        outerEnd: Color(red: 0.22, green: 0.48, blue: 0.98),
+        innerStart: Color(red: 0.52, green: 0.44, blue: 0.98),
+        innerEnd: Color(red: 0.40, green: 0.30, blue: 0.92),
+        lightOuterText: Color(red: 0.02, green: 0.50, blue: 0.86),
+        lightInnerText: Color(red: 0.34, green: 0.24, blue: 0.84)
     )
 
     static let antigravityClaude = ProviderRingTheme(
         title: "Claude",
         brand: .claude,
-        outerStart: Color(red: 1.00, green: 0.76, blue: 0.24),  // Warm Amber (5h)
-        outerEnd: Color(red: 0.98, green: 0.56, blue: 0.16),
-        innerStart: Color(red: 1.00, green: 0.48, blue: 0.36),  // Coral Orange (1w)
-        innerEnd: Color(red: 0.94, green: 0.34, blue: 0.32),
-        labelTint: Color(red: 1.00, green: 0.74, blue: 0.36)
+        outerStart: Color(red: 0.99, green: 0.72, blue: 0.18),
+        outerEnd: Color(red: 0.96, green: 0.52, blue: 0.12),
+        innerStart: Color(red: 0.98, green: 0.44, blue: 0.32),
+        innerEnd: Color(red: 0.90, green: 0.30, blue: 0.26),
+        lightOuterText: Color(red: 0.80, green: 0.46, blue: 0.02),
+        lightInnerText: Color(red: 0.82, green: 0.26, blue: 0.18)
     )
 
     static let codex = ProviderRingTheme(
         title: "Codex",
         brand: .codex,
-        outerStart: Color(red: 0.22, green: 0.92, blue: 0.56),  // Batteries Neon Mint (5h)
-        outerEnd: Color(red: 0.12, green: 0.78, blue: 0.50),
-        innerStart: Color(red: 0.18, green: 0.84, blue: 0.78),  // Bright Teal (1w)
-        innerEnd: Color(red: 0.08, green: 0.66, blue: 0.72),
-        labelTint: Color(red: 0.28, green: 0.92, blue: 0.62)
+        outerStart: Color(red: 0.18, green: 0.86, blue: 0.52),
+        outerEnd: Color(red: 0.10, green: 0.72, blue: 0.46),
+        innerStart: Color(red: 0.14, green: 0.78, blue: 0.72),
+        innerEnd: Color(red: 0.06, green: 0.62, blue: 0.68),
+        lightOuterText: Color(red: 0.04, green: 0.58, blue: 0.36),
+        lightInnerText: Color(red: 0.04, green: 0.52, blue: 0.56)
     )
 }
 
@@ -201,6 +213,7 @@ struct QuotaTimelineProvider: TimelineProvider {
 // MARK: - Dual Concentric Ring Gauge (Batteries-Inspired)
 
 private struct DualRingGauge: View {
+    @Environment(\.colorScheme) private var colorScheme
     let theme: ProviderRingTheme
     let fiveHour: QuotaWindow
     let weekly: QuotaWindow
@@ -213,12 +226,20 @@ private struct DualRingGauge: View {
         outerDiameter - outerStroke * 2 - 6.5
     }
 
+    private var trackColor: Color {
+        Color.primary.opacity(colorScheme == .dark ? 0.15 : 0.10)
+    }
+
+    private var innerTrackColor: Color {
+        Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.09)
+    }
+
     var body: some View {
         ZStack {
             // Outer Track (5h)
             if fiveHour.remainingPercent != nil {
                 Circle()
-                    .stroke(Color.white.opacity(0.15), lineWidth: outerStroke)
+                    .stroke(trackColor, lineWidth: outerStroke)
                     .frame(width: outerDiameter, height: outerDiameter)
 
                 Circle()
@@ -232,12 +253,12 @@ private struct DualRingGauge: View {
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: outerDiameter, height: outerDiameter)
-                    .shadow(color: theme.outerStart.opacity(0.35), radius: 3)
+                    .shadow(color: colorScheme == .dark ? theme.outerStart.opacity(0.35) : .clear, radius: 3)
             } else {
                 // Subtle dashed outer ring when 5h cap is not enforced
                 Circle()
                     .stroke(
-                        theme.outerStart.opacity(0.28),
+                        theme.outerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.30 : 0.36),
                         style: StrokeStyle(lineWidth: outerStroke * 0.72, lineCap: .round, dash: [4, 5])
                     )
                     .frame(width: outerDiameter, height: outerDiameter)
@@ -246,7 +267,7 @@ private struct DualRingGauge: View {
             // Inner Track (1w)
             if weekly.remainingPercent != nil {
                 Circle()
-                    .stroke(Color.white.opacity(0.13), lineWidth: innerStroke)
+                    .stroke(innerTrackColor, lineWidth: innerStroke)
                     .frame(width: innerDiameter, height: innerDiameter)
 
                 Circle()
@@ -260,11 +281,11 @@ private struct DualRingGauge: View {
                     )
                     .rotationEffect(.degrees(-90))
                     .frame(width: innerDiameter, height: innerDiameter)
-                    .shadow(color: theme.innerStart.opacity(0.30), radius: 2.5)
+                    .shadow(color: colorScheme == .dark ? theme.innerStart.opacity(0.30) : .clear, radius: 2.5)
             } else {
                 Circle()
                     .stroke(
-                        theme.innerStart.opacity(0.25),
+                        theme.innerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.25 : 0.34),
                         style: StrokeStyle(lineWidth: innerStroke * 0.72, lineCap: .round, dash: [3, 4])
                     )
                     .frame(width: innerDiameter, height: innerDiameter)
@@ -281,6 +302,7 @@ private struct DualRingGauge: View {
 
 struct QuotaWidgetExtensionView: View {
     @Environment(\.widgetFamily) var family
+    @Environment(\.colorScheme) var colorScheme
     let entry: QuotaTimelineEntry
 
     var body: some View {
@@ -293,12 +315,7 @@ struct QuotaWidgetExtensionView: View {
                 largeBatteriesStyleView
             }
         }
-        .containerBackground(for: .widget) {
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color.black.opacity(0.24)
-            }
-        }
+        .containerBackground(.ultraThinMaterial, for: .widget)
         .widgetURL(URL(string: "quotawidget://refresh"))
     }
 
@@ -306,33 +323,32 @@ struct QuotaWidgetExtensionView: View {
         VStack(spacing: 6) {
             Image(systemName: "gauge.with.dots.needle.67percent")
                 .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.8))
+                .foregroundStyle(.secondary)
             Text("AI Quotas")
                 .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text("点击同步 Antigravity & Codex 额度")
                 .font(.system(size: 11, design: .rounded))
-                .foregroundStyle(Color.white.opacity(0.65))
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    // MARK: - Medium Layout (Apple Batteries Style: Translucent Glass + 3 Dual Rings)
+    // MARK: - Medium Layout (Apple Batteries Style: 3 Dual Rings)
 
     private var mediumBatteriesStyleView: some View {
         VStack(spacing: 6) {
-            // Subtle top legend bar
             HStack(spacing: 5) {
                 Circle()
                     .fill(statusDotColor)
                     .frame(width: 5.5, height: 5.5)
                 Text("外环 5h · 内环 1w")
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.58))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(updatedString)
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
-                    .foregroundStyle(isStale ? Color(red: 0.98, green: 0.72, blue: 0.22) : Color.white.opacity(0.52))
+                    .foregroundStyle(isStale ? Color(red: 0.90, green: 0.56, blue: 0.08) : Color.secondary)
                     .monospacedDigit()
             }
             .padding(.horizontal, 2)
@@ -341,6 +357,9 @@ struct QuotaWidgetExtensionView: View {
 
             HStack(spacing: 8) {
                 ForEach(entry.ringItems) { item in
+                    let outerTint = item.theme.outerLabelColor(for: colorScheme)
+                    let innerTint = item.theme.innerLabelColor(for: colorScheme)
+
                     VStack(spacing: 5) {
                         DualRingGauge(
                             theme: item.theme,
@@ -355,25 +374,25 @@ struct QuotaWidgetExtensionView: View {
                         HStack(spacing: 4) {
                             Text(item.theme.title)
                                 .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.white.opacity(0.90))
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if let badge = item.badgeText {
                                 Text(badge)
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
-                                    .foregroundStyle(item.theme.outerStart)
+                                    .foregroundStyle(outerTint)
                                     .padding(.horizontal, 4)
                                     .padding(.vertical, 1)
-                                    .background(Capsule().fill(item.theme.outerStart.opacity(0.20)))
+                                    .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.20 : 0.14)))
                             }
                         }
 
                         HStack(spacing: 3) {
                             Text(item.fiveHour.formattedPercent)
-                                .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.outerStart)
+                                .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.secondary.opacity(0.65) : outerTint)
                             Text("/")
-                                .foregroundStyle(Color.white.opacity(0.32))
+                                .foregroundStyle(Color.secondary.opacity(0.45))
                             Text(item.weekly.formattedPercent)
-                                .foregroundStyle(item.weekly.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.innerStart)
+                                .foregroundStyle(item.weekly.remainingPercent == nil ? Color.secondary.opacity(0.65) : innerTint)
                         }
                         .font(.system(size: 12.5, weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -398,20 +417,23 @@ struct QuotaWidgetExtensionView: View {
                     .frame(width: 6.5, height: 6.5)
                 Text("AI Quotas")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .foregroundStyle(.primary)
                 Text("外环 5h · 内环 1w")
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.50))
+                    .foregroundStyle(.secondary)
                 Spacer()
                 Text(updatedString)
                     .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(isStale ? Color(red: 0.98, green: 0.72, blue: 0.22) : Color.white.opacity(0.55))
+                    .foregroundStyle(isStale ? Color(red: 0.90, green: 0.56, blue: 0.08) : Color.secondary)
                     .monospacedDigit()
             }
 
             // Hero Dual Ring Row
             HStack(spacing: 8) {
                 ForEach(entry.ringItems) { item in
+                    let outerTint = item.theme.outerLabelColor(for: colorScheme)
+                    let innerTint = item.theme.innerLabelColor(for: colorScheme)
+
                     VStack(spacing: 6) {
                         DualRingGauge(
                             theme: item.theme,
@@ -426,25 +448,25 @@ struct QuotaWidgetExtensionView: View {
                         HStack(spacing: 4) {
                             Text(item.theme.title)
                                 .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                                .foregroundStyle(Color.white.opacity(0.92))
+                                .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if let badge = item.badgeText {
                                 Text(badge)
                                     .font(.system(size: 8, weight: .bold, design: .rounded))
-                                    .foregroundStyle(item.theme.outerStart)
+                                    .foregroundStyle(outerTint)
                                     .padding(.horizontal, 4.5)
                                     .padding(.vertical, 1)
-                                    .background(Capsule().fill(item.theme.outerStart.opacity(0.20)))
+                                    .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.20 : 0.14)))
                             }
                         }
 
                         HStack(spacing: 3) {
                             Text(item.fiveHour.formattedPercent)
-                                .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.outerStart)
+                                .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.secondary.opacity(0.65) : outerTint)
                             Text("/")
-                                .foregroundStyle(Color.white.opacity(0.32))
+                                .foregroundStyle(Color.secondary.opacity(0.45))
                             Text(item.weekly.formattedPercent)
-                                .foregroundStyle(item.weekly.remainingPercent == nil ? Color.white.opacity(0.42) : item.theme.innerStart)
+                                .foregroundStyle(item.weekly.remainingPercent == nil ? Color.secondary.opacity(0.65) : innerTint)
                         }
                         .font(.system(size: 12.5, weight: .bold, design: .rounded))
                         .monospacedDigit()
@@ -454,37 +476,40 @@ struct QuotaWidgetExtensionView: View {
             }
             .padding(.vertical, 4)
 
-            // Crisp Translucent Detail Rows
+            // Adaptive Detail Rows
             VStack(spacing: 7) {
                 ForEach(entry.ringItems) { item in
+                    let outerTint = item.theme.outerLabelColor(for: colorScheme)
+                    let innerTint = item.theme.innerLabelColor(for: colorScheme)
+
                     HStack(spacing: 8) {
                         RoundedRectangle(cornerRadius: 2, style: .continuous)
-                            .fill(item.theme.outerStart)
+                            .fill(outerTint)
                             .frame(width: 3, height: 26)
 
                         VStack(alignment: .leading, spacing: 2) {
                             HStack(spacing: 5) {
                                 Text(item.theme.title)
                                     .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.92))
+                                    .foregroundStyle(.primary)
                                 if let badge = item.badgeText {
                                     Text(badge)
                                         .font(.system(size: 8.5, weight: .bold, design: .rounded))
-                                        .foregroundStyle(item.theme.outerStart)
+                                        .foregroundStyle(outerTint)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
-                                        .background(Capsule().fill(item.theme.outerStart.opacity(0.18)))
+                                        .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.18 : 0.14)))
                                 }
                             }
                             if item.id == "codex", let cr = entry.codex?.formattedCredits {
                                 Text("积分余额 \(cr)")
                                     .font(.system(size: 9.5, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.48))
+                                    .foregroundStyle(.secondary)
                                     .monospacedDigit()
                             } else {
                                 Text("Antigravity")
                                     .font(.system(size: 9.5, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.48))
+                                    .foregroundStyle(.secondary)
                             }
                         }
 
@@ -492,22 +517,22 @@ struct QuotaWidgetExtensionView: View {
 
                         VStack(alignment: .trailing, spacing: 2) {
                             HStack(spacing: 4) {
-                                Circle().fill(item.theme.outerStart).frame(width: 5, height: 5)
+                                Circle().fill(outerTint).frame(width: 5, height: 5)
                                 Text("5h \(item.fiveHour.formattedPercent)")
                                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.88))
+                                    .foregroundStyle(.primary)
                                 Text(item.fiveHour.formattedResetCountdown(now: entry.date))
                                     .font(.system(size: 9.5, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.55))
+                                    .foregroundStyle(.secondary)
                             }
                             HStack(spacing: 4) {
-                                Circle().fill(item.theme.innerStart).frame(width: 5, height: 5)
+                                Circle().fill(innerTint).frame(width: 5, height: 5)
                                 Text("1w \(item.weekly.formattedPercent)")
                                     .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.88))
+                                    .foregroundStyle(.primary)
                                 Text(item.weekly.formattedResetCountdown(now: entry.date))
                                     .font(.system(size: 9.5, design: .rounded))
-                                    .foregroundStyle(Color.white.opacity(0.55))
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .monospacedDigit()
@@ -516,7 +541,7 @@ struct QuotaWidgetExtensionView: View {
                     .padding(.vertical, 7)
                     .background(
                         RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .fill(Color.white.opacity(0.07))
+                            .fill(Color.primary.opacity(colorScheme == .dark ? 0.07 : 0.05))
                     )
                 }
             }

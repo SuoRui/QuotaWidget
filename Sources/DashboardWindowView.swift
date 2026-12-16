@@ -542,7 +542,7 @@ private struct DashboardSectionCard<Content: View>: View {
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
                         .fill(LinearGradient(colors: gradient, startPoint: .topLeading, endPoint: .bottomTrailing))
                         .frame(width: 24, height: 24)
-                    BrandMarkView(brand: brand, size: 14)
+                    BrandMarkView(brand: brand, size: 14, forceLightOnDark: true)
                 }
 
                 Text(title)
