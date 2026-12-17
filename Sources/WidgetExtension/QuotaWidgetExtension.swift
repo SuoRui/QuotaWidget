@@ -287,27 +287,15 @@ private struct DualRingGauge: View {
         dash: [CGFloat],
         shadowRadius: CGFloat
     ) -> some View {
-        let resetProgress = window.resetElapsedFraction(now: now)
+        let timeRemaining = window.timeRemainingFraction(now: now)
 
         if window.remainingPercent != nil {
-            // 1. Base track
+            // 1. Clean base track
             Circle()
                 .stroke(track, lineWidth: stroke)
                 .frame(width: diameter, height: diameter)
 
-            // 2. Semi-transparent clockwise reset countdown arc (fills track toward 12 o'clock reset)
-            if let elapsed = resetProgress, elapsed > 0.005 {
-                Circle()
-                    .trim(from: 0, to: min(elapsed, 1.0))
-                    .stroke(
-                        accentLabel.opacity(colorScheme == .dark ? 0.30 : 0.24),
-                        style: StrokeStyle(lineWidth: stroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: diameter, height: diameter)
-            }
-
-            // 3. Solid remaining quota arc
+            // 2. Crisp remaining quota arc (pure Batteries style)
             Circle()
                 .trim(from: 0, to: max(window.clampedFraction, window.clampedFraction > 0 ? 0.02 : 0))
                 .stroke(
@@ -321,19 +309,9 @@ private struct DualRingGauge: View {
                 .frame(width: diameter, height: diameter)
                 .shadow(color: colorScheme == .dark ? startColor.opacity(0.32) : .clear, radius: shadowRadius)
 
-            // 4. Translucent inner sweep overlay + leading clock dot so reset progress stays visible
-            // even when elapsed < remaining (e.g. 90% quota left, 35% of window elapsed).
-            if let elapsed = resetProgress, elapsed > 0.005 {
-                Circle()
-                    .trim(from: 0, to: min(elapsed, 1.0))
-                    .stroke(
-                        (colorScheme == .dark ? Color.white : Color.black).opacity(colorScheme == .dark ? 0.24 : 0.16),
-                        style: StrokeStyle(lineWidth: max(1.6, stroke * 0.32), lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: diameter, height: diameter)
-
-                resetLeadingMarker(elapsed: elapsed, radius: diameter / 2.0, stroke: stroke)
+            // 3. Radial Pace Tick at remaining-time fraction (shrinks counter-clockwise to 12 o'clock at reset)
+            if let timeFrac = timeRemaining {
+                paceTickMarker(fraction: timeFrac, radius: diameter / 2.0, stroke: stroke)
             }
         } else {
             // Subtle dashed ring when window limit is not enforced
@@ -346,22 +324,25 @@ private struct DualRingGauge: View {
         }
     }
 
-    private func resetLeadingMarker(elapsed: Double, radius: CGFloat, stroke: CGFloat) -> some View {
-        let angle = -Double.pi / 2.0 + 2.0 * Double.pi * min(max(elapsed, 0.0), 1.0)
+    private func paceTickMarker(fraction: Double, radius: CGFloat, stroke: CGFloat) -> some View {
+        let clamped = min(max(fraction, 0.0), 1.0)
+        let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
         let x = CGFloat(cos(angle)) * radius
         let y = CGFloat(sin(angle)) * radius
-        let dotSize = max(3.6, stroke * 0.64)
+        let tickWidth: CGFloat = 2.2
+        let tickHeight: CGFloat = stroke + 2.0
 
-        return Circle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.95) : Color.white)
+        return Capsule(style: .continuous)
+            .fill(colorScheme == .dark ? Color.white : Color(white: 0.14))
             .overlay(
-                Circle()
+                Capsule(style: .continuous)
                     .stroke(
-                        colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.35),
-                        lineWidth: 0.8
+                        colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.85),
+                        lineWidth: 0.75
                     )
             )
-            .frame(width: dotSize, height: dotSize)
+            .frame(width: tickWidth, height: tickHeight)
+            .rotationEffect(.radians(angle + Double.pi / 2.0))
             .offset(x: x, y: y)
     }
 }
@@ -410,7 +391,7 @@ struct QuotaWidgetExtensionView: View {
                 Circle()
                     .fill(statusDotColor)
                     .frame(width: 5.5, height: 5.5)
-                Text("外环 5h · 内环 1w · 淡弧=重置进度")
+                Text("外环 5h · 内环 1w · 刻度=剩余时间")
                     .font(.system(size: 9, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -494,7 +475,7 @@ struct QuotaWidgetExtensionView: View {
                 Text("AI Quotas")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
-                Text("外环 5h · 内环 1w · 淡弧=重置进度")
+                Text("外环 5h · 内环 1w · 刻度=剩余时间")
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)

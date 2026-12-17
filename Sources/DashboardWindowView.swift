@@ -589,23 +589,12 @@ private struct DashboardQuotaRingCard: View {
     let now: Date
 
     var body: some View {
-        let resetProgress = window.resetElapsedFraction(now: now)
+        let timeRemaining = window.timeRemainingFraction(now: now)
 
         HStack(spacing: 12) {
             ZStack {
                 Circle()
                     .stroke(Color.primary.opacity(0.09), lineWidth: 5)
-
-                // Semi-transparent clockwise reset progress arc
-                if let elapsed = resetProgress, elapsed > 0.005 {
-                    Circle()
-                        .trim(from: 0, to: min(elapsed, 1.0))
-                        .stroke(
-                            window.healthColor.opacity(colorScheme == .dark ? 0.30 : 0.24),
-                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
-                        )
-                        .rotationEffect(.degrees(-90))
-                }
 
                 if window.remainingPercent != nil {
                     Circle()
@@ -618,22 +607,22 @@ private struct DashboardQuotaRingCard: View {
                         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: window.clampedFraction)
                 }
 
-                // Translucent elapsed sweep & leading dot
-                if let elapsed = resetProgress, elapsed > 0.005 {
-                    let angle = -Double.pi / 2.0 + 2.0 * Double.pi * min(max(elapsed, 0.0), 1.0)
+                // Crisp radial Pace Tick at remaining-time fraction
+                if let timeFrac = timeRemaining {
+                    let clamped = min(max(timeFrac, 0.0), 1.0)
+                    let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
                     let radius: CGFloat = 22.0
-                    Circle()
-                        .trim(from: 0, to: min(elapsed, 1.0))
-                        .stroke(
-                            (colorScheme == .dark ? Color.white : Color.black).opacity(colorScheme == .dark ? 0.24 : 0.16),
-                            style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                    Capsule(style: .continuous)
+                        .fill(colorScheme == .dark ? Color.white : Color(white: 0.14))
+                        .overlay(
+                            Capsule(style: .continuous)
+                                .stroke(
+                                    colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.85),
+                                    lineWidth: 0.75
+                                )
                         )
-                        .rotationEffect(.degrees(-90))
-
-                    Circle()
-                        .fill(Color.white)
-                        .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.8))
-                        .frame(width: 4, height: 4)
+                        .frame(width: 2.0, height: 7.0)
+                        .rotationEffect(.radians(angle + Double.pi / 2.0))
                         .offset(x: CGFloat(cos(angle)) * radius, y: CGFloat(sin(angle)) * radius)
                 }
 

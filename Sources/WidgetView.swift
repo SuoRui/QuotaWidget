@@ -239,7 +239,7 @@ struct QuotaWidgetView: View {
                 .frame(width: 6, height: 6)
                 .shadow(color: statusDotColor.opacity(0.5), radius: 2.5)
 
-            Text("外环 5h · 内环 1w · 淡弧=重置进度")
+            Text("外环 5h · 内环 1w · 刻度=剩余时间")
                 .font(.system(size: 9.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -428,23 +428,12 @@ private struct FloatingDualRingGauge: View {
         dash: [CGFloat],
         shadowRadius: CGFloat
     ) -> some View {
-        let resetProgress = window.resetElapsedFraction(now: now)
+        let timeRemaining = window.timeRemainingFraction(now: now)
 
         if window.remainingPercent != nil {
             Circle()
                 .stroke(track, lineWidth: stroke)
                 .frame(width: diameter, height: diameter)
-
-            if let elapsed = resetProgress, elapsed > 0.005 {
-                Circle()
-                    .trim(from: 0, to: min(elapsed, 1.0))
-                    .stroke(
-                        accentLabel.opacity(colorScheme == .dark ? 0.30 : 0.24),
-                        style: StrokeStyle(lineWidth: stroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: diameter, height: diameter)
-            }
 
             Circle()
                 .trim(from: 0, to: max(window.clampedFraction, window.clampedFraction > 0 ? 0.02 : 0))
@@ -460,17 +449,8 @@ private struct FloatingDualRingGauge: View {
                 .shadow(color: colorScheme == .dark ? startColor.opacity(0.32) : .clear, radius: shadowRadius)
                 .animation(.spring(response: 0.45, dampingFraction: 0.85), value: window.clampedFraction)
 
-            if let elapsed = resetProgress, elapsed > 0.005 {
-                Circle()
-                    .trim(from: 0, to: min(elapsed, 1.0))
-                    .stroke(
-                        (colorScheme == .dark ? Color.white : Color.black).opacity(colorScheme == .dark ? 0.24 : 0.16),
-                        style: StrokeStyle(lineWidth: max(1.5, stroke * 0.32), lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: diameter, height: diameter)
-
-                resetLeadingMarker(elapsed: elapsed, radius: diameter / 2.0, stroke: stroke)
+            if let timeFrac = timeRemaining {
+                paceTickMarker(fraction: timeFrac, radius: diameter / 2.0, stroke: stroke)
             }
         } else {
             Circle()
@@ -482,22 +462,25 @@ private struct FloatingDualRingGauge: View {
         }
     }
 
-    private func resetLeadingMarker(elapsed: Double, radius: CGFloat, stroke: CGFloat) -> some View {
-        let angle = -Double.pi / 2.0 + 2.0 * Double.pi * min(max(elapsed, 0.0), 1.0)
+    private func paceTickMarker(fraction: Double, radius: CGFloat, stroke: CGFloat) -> some View {
+        let clamped = min(max(fraction, 0.0), 1.0)
+        let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
         let x = CGFloat(cos(angle)) * radius
         let y = CGFloat(sin(angle)) * radius
-        let dotSize = max(3.4, stroke * 0.62)
+        let tickWidth: CGFloat = 2.0
+        let tickHeight: CGFloat = stroke + 2.0
 
-        return Circle()
-            .fill(colorScheme == .dark ? Color.white.opacity(0.95) : Color.white)
+        return Capsule(style: .continuous)
+            .fill(colorScheme == .dark ? Color.white : Color(white: 0.14))
             .overlay(
-                Circle()
+                Capsule(style: .continuous)
                     .stroke(
-                        colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.35),
-                        lineWidth: 0.8
+                        colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.85),
+                        lineWidth: 0.75
                     )
             )
-            .frame(width: dotSize, height: dotSize)
+            .frame(width: tickWidth, height: tickHeight)
+            .rotationEffect(.radians(angle + Double.pi / 2.0))
             .offset(x: x, y: y)
     }
 }

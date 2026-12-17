@@ -32,18 +32,18 @@ struct QuotaWindow: Identifiable, Equatable, Codable {
         return label.lowercased() == "5h" ? 5 * 3600 : 7 * 86_400
     }
 
-    /// Clockwise reset countdown progress in 0...1: starts at 0 when the window begins and reaches 1.0 at resetDate.
-    /// Returns nil when no active reset countdown exists (e.g., untouched 100% or unrestricted window).
-    func resetElapsedFraction(now: Date = Date()) -> Double? {
+    /// Fraction of the window time remaining in 0...1 (1.0 when window just started, shrinks toward 0.0 at resetDate).
+    /// Drawn as a radial pace tick on the same scale as remaining quota:
+    /// quota arc past the tick = safe pace; quota arc behind the tick = burning faster than reset pace.
+    func timeRemainingFraction(now: Date = Date()) -> Double? {
         guard let reset = resetDate else { return nil }
         let total = effectiveWindowDuration
         guard total > 0 else { return nil }
         let remaining = reset.timeIntervalSince(now)
         if remaining <= 0 {
-            return 1.0
+            return 0.0
         }
-        let elapsed = total - remaining
-        return min(max(elapsed / total, 0.0), 1.0)
+        return min(max(remaining / total, 0.0), 1.0)
     }
 
     var clampedFraction: Double {
