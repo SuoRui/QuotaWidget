@@ -5,10 +5,46 @@ import SwiftUI
 
 struct QuotaWindow: Identifiable, Equatable, Codable {
     var id: String { label }
-    let label: String               // "5h" or "1w"
-    let remainingPercent: Double?   // 0...100, nil if not enforced / unavailable
-    let resetDate: Date?            // nil if untouched (epoch 0) or not applicable
-    let statusNote: String?         // e.g. "满额", "未限制"
+    let label: String                   // "5h" or "1w"
+    let remainingPercent: Double?       // 0...100, nil if not enforced / unavailable
+    let resetDate: Date?                // nil if untouched (epoch 0) or not applicable
+    let statusNote: String?             // e.g. "满额", "未限制"
+    let windowDurationSeconds: TimeInterval?
+
+    init(
+        label: String,
+        remainingPercent: Double?,
+        resetDate: Date?,
+        statusNote: String?,
+        windowDurationSeconds: TimeInterval? = nil
+    ) {
+        self.label = label
+        self.remainingPercent = remainingPercent
+        self.resetDate = resetDate
+        self.statusNote = statusNote
+        self.windowDurationSeconds = windowDurationSeconds
+    }
+
+    var effectiveWindowDuration: TimeInterval {
+        if let d = windowDurationSeconds, d > 0 {
+            return d
+        }
+        return label.lowercased() == "5h" ? 5 * 3600 : 7 * 86_400
+    }
+
+    /// Clockwise reset countdown progress in 0...1: starts at 0 when the window begins and reaches 1.0 at resetDate.
+    /// Returns nil when no active reset countdown exists (e.g., untouched 100% or unrestricted window).
+    func resetElapsedFraction(now: Date = Date()) -> Double? {
+        guard let reset = resetDate else { return nil }
+        let total = effectiveWindowDuration
+        guard total > 0 else { return nil }
+        let remaining = reset.timeIntervalSince(now)
+        if remaining <= 0 {
+            return 1.0
+        }
+        let elapsed = total - remaining
+        return min(max(elapsed / total, 0.0), 1.0)
+    }
 
     var clampedFraction: Double {
         guard let pct = remainingPercent else { return 0 }
@@ -21,9 +57,9 @@ struct QuotaWindow: Identifiable, Equatable, Codable {
         return "\(rounded)%"
     }
 
-    func formattedResetCountdown(now: Date = Date()) -> String {
+    func formattedResetCountdown(now: Date = Date(), compact: Bool = false) -> String {
         if let note = statusNote, remainingPercent == nil {
-            return note
+            return compact ? "—" : note
         }
         guard let reset = resetDate else {
             if let pct = remainingPercent, pct >= 99.9 {
@@ -36,9 +72,9 @@ struct QuotaWindow: Identifiable, Equatable, Codable {
             if let pct = remainingPercent, pct >= 99.9 {
                 return "满额"
             }
-            return "即将重置"
+            return compact ? "重置" : "即将重置"
         }
-        return Self.formatDuration(remaining)
+        return Self.formatDuration(remaining, compact: compact)
     }
 
     func formattedResetWallClock(now: Date = Date()) -> String? {
@@ -52,16 +88,17 @@ struct QuotaWindow: Identifiable, Equatable, Codable {
         return df.string(from: reset)
     }
 
-    static func formatDuration(_ seconds: TimeInterval) -> String {
+    static func formatDuration(_ seconds: TimeInterval, compact: Bool = false) -> String {
         let totalMinutes = max(1, Int(ceil(seconds / 60.0)))
         let days = totalMinutes / (60 * 24)
         let hours = (totalMinutes % (60 * 24)) / 60
         let minutes = totalMinutes % 60
+        let sep = compact ? "" : " "
 
         if days > 0 {
-            return hours > 0 ? "\(days)d \(hours)h" : "\(days)d"
+            return hours > 0 ? "\(days)d\(sep)\(hours)h" : "\(days)d"
         } else if hours > 0 {
-            return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+            return minutes > 0 ? "\(hours)h\(sep)\(minutes)m" : "\(hours)h"
         } else {
             return "\(minutes)m"
         }

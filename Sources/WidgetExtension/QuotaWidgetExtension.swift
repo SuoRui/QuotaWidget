@@ -152,26 +152,32 @@ struct QuotaTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<QuotaTimelineEntry>) -> Void) {
         let now = Date()
-        let entry: QuotaTimelineEntry
         if let cache = SharedCacheReader.load() {
-            entry = QuotaTimelineEntry(
-                date: now,
-                antigravity: cache.antigravity,
-                codex: cache.codex,
-                lastUpdated: cache.lastUpdated,
-                isPlaceholder: false
-            )
+            // Emit entries every 5 minutes for the next hour so the clockwise reset arc
+            // and countdown labels advance smoothly even between CLI syncs.
+            var entries: [QuotaTimelineEntry] = []
+            for step in 0..<12 {
+                let entryDate = now.addingTimeInterval(TimeInterval(step * 300))
+                entries.append(QuotaTimelineEntry(
+                    date: entryDate,
+                    antigravity: cache.antigravity,
+                    codex: cache.codex,
+                    lastUpdated: cache.lastUpdated,
+                    isPlaceholder: false
+                ))
+            }
+            let nextRefresh = now.addingTimeInterval(180)
+            completion(Timeline(entries: entries, policy: .after(nextRefresh)))
         } else {
-            entry = QuotaTimelineEntry(
+            let entry = QuotaTimelineEntry(
                 date: now,
                 antigravity: nil,
                 codex: nil,
                 lastUpdated: nil,
                 isPlaceholder: false
             )
+            completion(Timeline(entries: [entry], policy: .after(now.addingTimeInterval(180))))
         }
-        let nextRefresh = now.addingTimeInterval(180)
-        completion(Timeline(entries: [entry], policy: .after(nextRefresh)))
     }
 
     static func sampleEntry(date: Date, isPlaceholder: Bool) -> QuotaTimelineEntry {
@@ -217,6 +223,7 @@ private struct DualRingGauge: View {
     let theme: ProviderRingTheme
     let fiveHour: QuotaWindow
     let weekly: QuotaWindow
+    let now: Date
     let outerDiameter: CGFloat
     let outerStroke: CGFloat
     let innerStroke: CGFloat
@@ -227,74 +234,135 @@ private struct DualRingGauge: View {
     }
 
     private var trackColor: Color {
-        Color.primary.opacity(colorScheme == .dark ? 0.15 : 0.10)
+        Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.08)
     }
 
     private var innerTrackColor: Color {
-        Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.09)
+        Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.075)
     }
 
     var body: some View {
         ZStack {
-            // Outer Track (5h)
-            if fiveHour.remainingPercent != nil {
-                Circle()
-                    .stroke(trackColor, lineWidth: outerStroke)
-                    .frame(width: outerDiameter, height: outerDiameter)
+            // Outer Ring (5h): Base Track + Translucent Clockwise Reset Arc + Solid Remaining Arc
+            ringLayer(
+                window: fiveHour,
+                diameter: outerDiameter,
+                stroke: outerStroke,
+                track: trackColor,
+                startColor: theme.outerStart,
+                endColor: theme.outerEnd,
+                accentLabel: theme.outerLabelColor(for: colorScheme),
+                dash: [4, 5],
+                shadowRadius: 3
+            )
 
-                Circle()
-                    .trim(from: 0, to: max(fiveHour.clampedFraction, fiveHour.clampedFraction > 0 ? 0.02 : 0))
-                    .stroke(
-                        AngularGradient(
-                            gradient: Gradient(colors: [theme.outerStart, theme.outerEnd, theme.outerStart]),
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: outerStroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: outerDiameter, height: outerDiameter)
-                    .shadow(color: colorScheme == .dark ? theme.outerStart.opacity(0.35) : .clear, radius: 3)
-            } else {
-                // Subtle dashed outer ring when 5h cap is not enforced
-                Circle()
-                    .stroke(
-                        theme.outerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.30 : 0.36),
-                        style: StrokeStyle(lineWidth: outerStroke * 0.72, lineCap: .round, dash: [4, 5])
-                    )
-                    .frame(width: outerDiameter, height: outerDiameter)
-            }
-
-            // Inner Track (1w)
-            if weekly.remainingPercent != nil {
-                Circle()
-                    .stroke(innerTrackColor, lineWidth: innerStroke)
-                    .frame(width: innerDiameter, height: innerDiameter)
-
-                Circle()
-                    .trim(from: 0, to: max(weekly.clampedFraction, weekly.clampedFraction > 0 ? 0.02 : 0))
-                    .stroke(
-                        AngularGradient(
-                            gradient: Gradient(colors: [theme.innerStart, theme.innerEnd, theme.innerStart]),
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: innerStroke, lineCap: .round)
-                    )
-                    .rotationEffect(.degrees(-90))
-                    .frame(width: innerDiameter, height: innerDiameter)
-                    .shadow(color: colorScheme == .dark ? theme.innerStart.opacity(0.30) : .clear, radius: 2.5)
-            } else {
-                Circle()
-                    .stroke(
-                        theme.innerLabelColor(for: colorScheme).opacity(colorScheme == .dark ? 0.25 : 0.34),
-                        style: StrokeStyle(lineWidth: innerStroke * 0.72, lineCap: .round, dash: [3, 4])
-                    )
-                    .frame(width: innerDiameter, height: innerDiameter)
-            }
+            // Inner Ring (1w): Base Track + Translucent Clockwise Reset Arc + Solid Remaining Arc
+            ringLayer(
+                window: weekly,
+                diameter: innerDiameter,
+                stroke: innerStroke,
+                track: innerTrackColor,
+                startColor: theme.innerStart,
+                endColor: theme.innerEnd,
+                accentLabel: theme.innerLabelColor(for: colorScheme),
+                dash: [3, 4],
+                shadowRadius: 2.5
+            )
 
             // Center Model Brand Mark
             BrandMarkView(brand: theme.brand, size: iconSize)
         }
         .frame(width: outerDiameter + outerStroke, height: outerDiameter + outerStroke)
+    }
+
+    @ViewBuilder
+    private func ringLayer(
+        window: QuotaWindow,
+        diameter: CGFloat,
+        stroke: CGFloat,
+        track: Color,
+        startColor: Color,
+        endColor: Color,
+        accentLabel: Color,
+        dash: [CGFloat],
+        shadowRadius: CGFloat
+    ) -> some View {
+        let resetProgress = window.resetElapsedFraction(now: now)
+
+        if window.remainingPercent != nil {
+            // 1. Base track
+            Circle()
+                .stroke(track, lineWidth: stroke)
+                .frame(width: diameter, height: diameter)
+
+            // 2. Semi-transparent clockwise reset countdown arc (fills track toward 12 o'clock reset)
+            if let elapsed = resetProgress, elapsed > 0.005 {
+                Circle()
+                    .trim(from: 0, to: min(elapsed, 1.0))
+                    .stroke(
+                        accentLabel.opacity(colorScheme == .dark ? 0.30 : 0.24),
+                        style: StrokeStyle(lineWidth: stroke, lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: diameter, height: diameter)
+            }
+
+            // 3. Solid remaining quota arc
+            Circle()
+                .trim(from: 0, to: max(window.clampedFraction, window.clampedFraction > 0 ? 0.02 : 0))
+                .stroke(
+                    AngularGradient(
+                        gradient: Gradient(colors: [startColor, endColor, startColor]),
+                        center: .center
+                    ),
+                    style: StrokeStyle(lineWidth: stroke, lineCap: .round)
+                )
+                .rotationEffect(.degrees(-90))
+                .frame(width: diameter, height: diameter)
+                .shadow(color: colorScheme == .dark ? startColor.opacity(0.32) : .clear, radius: shadowRadius)
+
+            // 4. Translucent inner sweep overlay + leading clock dot so reset progress stays visible
+            // even when elapsed < remaining (e.g. 90% quota left, 35% of window elapsed).
+            if let elapsed = resetProgress, elapsed > 0.005 {
+                Circle()
+                    .trim(from: 0, to: min(elapsed, 1.0))
+                    .stroke(
+                        (colorScheme == .dark ? Color.white : Color.black).opacity(colorScheme == .dark ? 0.24 : 0.16),
+                        style: StrokeStyle(lineWidth: max(1.6, stroke * 0.32), lineCap: .round)
+                    )
+                    .rotationEffect(.degrees(-90))
+                    .frame(width: diameter, height: diameter)
+
+                resetLeadingMarker(elapsed: elapsed, radius: diameter / 2.0, stroke: stroke)
+            }
+        } else {
+            // Subtle dashed ring when window limit is not enforced
+            Circle()
+                .stroke(
+                    accentLabel.opacity(colorScheme == .dark ? 0.30 : 0.36),
+                    style: StrokeStyle(lineWidth: stroke * 0.72, lineCap: .round, dash: dash)
+                )
+                .frame(width: diameter, height: diameter)
+        }
+    }
+
+    private func resetLeadingMarker(elapsed: Double, radius: CGFloat, stroke: CGFloat) -> some View {
+        let angle = -Double.pi / 2.0 + 2.0 * Double.pi * min(max(elapsed, 0.0), 1.0)
+        let x = CGFloat(cos(angle)) * radius
+        let y = CGFloat(sin(angle)) * radius
+        let dotSize = max(3.6, stroke * 0.64)
+
+        return Circle()
+            .fill(colorScheme == .dark ? Color.white.opacity(0.95) : Color.white)
+            .overlay(
+                Circle()
+                    .stroke(
+                        colorScheme == .dark ? Color.black.opacity(0.45) : Color.black.opacity(0.35),
+                        lineWidth: 0.8
+                    )
+            )
+            .frame(width: dotSize, height: dotSize)
+            .offset(x: x, y: y)
     }
 }
 
@@ -342,9 +410,10 @@ struct QuotaWidgetExtensionView: View {
                 Circle()
                     .fill(statusDotColor)
                     .frame(width: 5.5, height: 5.5)
-                Text("外环 5h · 内环 1w")
-                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
+                Text("外环 5h · 内环 1w · 淡弧=重置进度")
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
                 Text(updatedString)
                     .font(.system(size: 9.5, weight: .medium, design: .rounded))
@@ -360,28 +429,29 @@ struct QuotaWidgetExtensionView: View {
                     let outerTint = item.theme.outerLabelColor(for: colorScheme)
                     let innerTint = item.theme.innerLabelColor(for: colorScheme)
 
-                    VStack(spacing: 5) {
+                    VStack(spacing: 3.5) {
                         DualRingGauge(
                             theme: item.theme,
                             fiveHour: item.fiveHour,
                             weekly: item.weekly,
-                            outerDiameter: 68,
-                            outerStroke: 6.2,
-                            innerStroke: 5.4,
-                            iconSize: 20
+                            now: entry.date,
+                            outerDiameter: 62,
+                            outerStroke: 5.8,
+                            innerStroke: 5.0,
+                            iconSize: 18
                         )
 
                         HStack(spacing: 4) {
                             Text(item.theme.title)
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 10.5, weight: .semibold, design: .rounded))
                                 .foregroundStyle(.primary)
                                 .lineLimit(1)
                             if let badge = item.badgeText {
                                 Text(badge)
-                                    .font(.system(size: 8, weight: .bold, design: .rounded))
+                                    .font(.system(size: 7.5, weight: .bold, design: .rounded))
                                     .foregroundStyle(outerTint)
                                     .padding(.horizontal, 4)
-                                    .padding(.vertical, 1)
+                                    .padding(.vertical, 0.8)
                                     .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.20 : 0.14)))
                             }
                         }
@@ -394,9 +464,15 @@ struct QuotaWidgetExtensionView: View {
                             Text(item.weekly.formattedPercent)
                                 .foregroundStyle(item.weekly.remainingPercent == nil ? Color.secondary.opacity(0.65) : innerTint)
                         }
-                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .lineLimit(1)
+
+                        Text("\(item.fiveHour.formattedResetCountdown(now: entry.date, compact: true)) · \(item.weekly.formattedResetCountdown(now: entry.date, compact: true))")
+                            .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity)
                 }
@@ -418,9 +494,10 @@ struct QuotaWidgetExtensionView: View {
                 Text("AI Quotas")
                     .font(.system(size: 13, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
-                Text("外环 5h · 内环 1w")
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                Text("外环 5h · 内环 1w · 淡弧=重置进度")
+                    .font(.system(size: 9.5, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 Spacer()
                 Text(updatedString)
                     .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -439,6 +516,7 @@ struct QuotaWidgetExtensionView: View {
                             theme: item.theme,
                             fiveHour: item.fiveHour,
                             weekly: item.weekly,
+                            now: entry.date,
                             outerDiameter: 74,
                             outerStroke: 6.8,
                             innerStroke: 5.8,

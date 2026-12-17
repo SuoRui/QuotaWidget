@@ -583,15 +583,30 @@ private struct DashboardSectionCard<Content: View>: View {
 }
 
 private struct DashboardQuotaRingCard: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
     let window: QuotaWindow
     let now: Date
 
     var body: some View {
+        let resetProgress = window.resetElapsedFraction(now: now)
+
         HStack(spacing: 12) {
             ZStack {
                 Circle()
                     .stroke(Color.primary.opacity(0.09), lineWidth: 5)
+
+                // Semi-transparent clockwise reset progress arc
+                if let elapsed = resetProgress, elapsed > 0.005 {
+                    Circle()
+                        .trim(from: 0, to: min(elapsed, 1.0))
+                        .stroke(
+                            window.healthColor.opacity(colorScheme == .dark ? 0.30 : 0.24),
+                            style: StrokeStyle(lineWidth: 5, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+                }
+
                 if window.remainingPercent != nil {
                     Circle()
                         .trim(from: 0, to: window.clampedFraction)
@@ -602,6 +617,26 @@ private struct DashboardQuotaRingCard: View {
                         .rotationEffect(.degrees(-90))
                         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: window.clampedFraction)
                 }
+
+                // Translucent elapsed sweep & leading dot
+                if let elapsed = resetProgress, elapsed > 0.005 {
+                    let angle = -Double.pi / 2.0 + 2.0 * Double.pi * min(max(elapsed, 0.0), 1.0)
+                    let radius: CGFloat = 22.0
+                    Circle()
+                        .trim(from: 0, to: min(elapsed, 1.0))
+                        .stroke(
+                            (colorScheme == .dark ? Color.white : Color.black).opacity(colorScheme == .dark ? 0.24 : 0.16),
+                            style: StrokeStyle(lineWidth: 1.8, lineCap: .round)
+                        )
+                        .rotationEffect(.degrees(-90))
+
+                    Circle()
+                        .fill(Color.white)
+                        .overlay(Circle().stroke(Color.black.opacity(0.35), lineWidth: 0.8))
+                        .frame(width: 4, height: 4)
+                        .offset(x: CGFloat(cos(angle)) * radius, y: CGFloat(sin(angle)) * radius)
+                }
+
                 Text(window.formattedPercent)
                     .font(.system(size: 11, weight: .bold, design: .rounded))
                     .monospacedDigit()

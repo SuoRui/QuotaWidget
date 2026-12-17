@@ -85,9 +85,9 @@ cat > "$CONTENTS_DIR/Info.plist" << 'EOF'
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.3</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
-    <string>13</string>
+    <string>14</string>
     <key>CFBundleURLTypes</key>
     <array>
         <dict>
@@ -158,9 +158,9 @@ cat > "$EXT_CONTENTS/Info.plist" << 'EOF'
         <string>MacOSX</string>
     </array>
     <key>CFBundleShortVersionString</key>
-    <string>1.2.3</string>
+    <string>1.3.0</string>
     <key>CFBundleVersion</key>
-    <string>13</string>
+    <string>14</string>
     <key>DTPlatformName</key>
     <string>macosx</string>
     <key>LSMinimumSystemVersion</key>

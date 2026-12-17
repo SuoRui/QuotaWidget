@@ -216,13 +216,14 @@ struct AntigravityFetcher {
     }
 
     private static func buildWindow(label: String, bucket: AgyCLIResponse.Bucket?) -> QuotaWindow {
+        let duration: TimeInterval = (label == "5h") ? 5 * 3600 : 7 * 86_400
         guard let bucket = bucket, let frac = bucket.remaining_fraction else {
-            return QuotaWindow(label: label, remainingPercent: nil, resetDate: nil, statusNote: "—")
+            return QuotaWindow(label: label, remainingPercent: nil, resetDate: nil, statusNote: "—", windowDurationSeconds: duration)
         }
         let pct = min(max(frac * 100.0, 0.0), 100.0)
         let reset = parseISO8601Date(bucket.reset_time)
         let note: String? = (reset == nil && pct >= 99.9) ? "满额" : nil
-        return QuotaWindow(label: label, remainingPercent: pct, resetDate: reset, statusNote: note)
+        return QuotaWindow(label: label, remainingPercent: pct, resetDate: reset, statusNote: note, windowDurationSeconds: duration)
     }
 
     private static func shortGroupTitle(_ name: String) -> String {
@@ -546,18 +547,20 @@ struct CodexFetcher {
         if let w = fiveWindowPayload, let used = w.usedPercent {
             let rem = min(max(100.0 - used, 0.0), 100.0)
             let reset = w.resetsAt.flatMap { $0 > 86400 ? Date(timeIntervalSince1970: $0) : nil }
-            fiveHour = QuotaWindow(label: "5h", remainingPercent: rem, resetDate: reset, statusNote: nil)
+            let dur = w.windowDurationMins.map { TimeInterval($0) * 60.0 } ?? (5 * 3600)
+            fiveHour = QuotaWindow(label: "5h", remainingPercent: rem, resetDate: reset, statusNote: nil, windowDurationSeconds: dur)
         } else {
-            fiveHour = QuotaWindow(label: "5h", remainingPercent: nil, resetDate: nil, statusNote: "未限制")
+            fiveHour = QuotaWindow(label: "5h", remainingPercent: nil, resetDate: nil, statusNote: "未限制", windowDurationSeconds: 5 * 3600)
         }
 
         let weekly: QuotaWindow
         if let w = weekWindowPayload, let used = w.usedPercent {
             let rem = min(max(100.0 - used, 0.0), 100.0)
             let reset = w.resetsAt.flatMap { $0 > 86400 ? Date(timeIntervalSince1970: $0) : nil }
-            weekly = QuotaWindow(label: "1w", remainingPercent: rem, resetDate: reset, statusNote: nil)
+            let dur = w.windowDurationMins.map { TimeInterval($0) * 60.0 } ?? (7 * 86_400)
+            weekly = QuotaWindow(label: "1w", remainingPercent: rem, resetDate: reset, statusNote: nil, windowDurationSeconds: dur)
         } else {
-            weekly = QuotaWindow(label: "1w", remainingPercent: nil, resetDate: nil, statusNote: "未限制")
+            weekly = QuotaWindow(label: "1w", remainingPercent: nil, resetDate: nil, statusNote: "未限制", windowDurationSeconds: 7 * 86_400)
         }
 
         return CodexSnapshot(
