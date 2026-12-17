@@ -607,22 +607,17 @@ private struct DashboardQuotaRingCard: View {
                         .animation(.spring(response: 0.45, dampingFraction: 0.85), value: window.clampedFraction)
                 }
 
-                // Crisp radial Pace Tick at remaining-time fraction
+                // Borderless pace micro-dot: soft white in Dark Mode, dark gray in Light Mode
                 if let timeFrac = timeRemaining {
                     let clamped = min(max(timeFrac, 0.0), 1.0)
                     let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
                     let radius: CGFloat = 22.0
-                    Capsule(style: .continuous)
-                        .fill(colorScheme == .dark ? Color.white : Color(white: 0.14))
-                        .overlay(
-                            Capsule(style: .continuous)
-                                .stroke(
-                                    colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.85),
-                                    lineWidth: 0.75
-                                )
-                        )
-                        .frame(width: 2.0, height: 7.0)
-                        .rotationEffect(.radians(angle + Double.pi / 2.0))
+                    let dotFill: Color = colorScheme == .dark
+                        ? Color.white.opacity(0.86)
+                        : Color(white: 0.24).opacity(0.85)
+                    Circle()
+                        .fill(dotFill)
+                        .frame(width: 3.4, height: 3.4)
                         .offset(x: CGFloat(cos(angle)) * radius, y: CGFloat(sin(angle)) * radius)
                 }
 

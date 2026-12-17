@@ -239,7 +239,7 @@ struct QuotaWidgetView: View {
                 .frame(width: 6, height: 6)
                 .shadow(color: statusDotColor.opacity(0.5), radius: 2.5)
 
-            Text("外环 5h · 内环 1w · 刻度=剩余时间")
+            Text("外环 5h · 内环 1w · 圆点=剩余时间")
                 .font(.system(size: 9.5, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
@@ -450,7 +450,11 @@ private struct FloatingDualRingGauge: View {
                 .animation(.spring(response: 0.45, dampingFraction: 0.85), value: window.clampedFraction)
 
             if let timeFrac = timeRemaining {
-                paceTickMarker(fraction: timeFrac, radius: diameter / 2.0, stroke: stroke)
+                paceTickMarker(
+                    fraction: timeFrac,
+                    radius: diameter / 2.0,
+                    stroke: stroke
+                )
             }
         } else {
             Circle()
@@ -462,25 +466,24 @@ private struct FloatingDualRingGauge: View {
         }
     }
 
-    private func paceTickMarker(fraction: Double, radius: CGFloat, stroke: CGFloat) -> some View {
+    private func paceTickMarker(
+        fraction: Double,
+        radius: CGFloat,
+        stroke: CGFloat
+    ) -> some View {
         let clamped = min(max(fraction, 0.0), 1.0)
         let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
         let x = CGFloat(cos(angle)) * radius
         let y = CGFloat(sin(angle)) * radius
-        let tickWidth: CGFloat = 2.0
-        let tickHeight: CGFloat = stroke + 2.0
 
-        return Capsule(style: .continuous)
-            .fill(colorScheme == .dark ? Color.white : Color(white: 0.14))
-            .overlay(
-                Capsule(style: .continuous)
-                    .stroke(
-                        colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.85),
-                        lineWidth: 0.75
-                    )
-            )
-            .frame(width: tickWidth, height: tickHeight)
-            .rotationEffect(.radians(angle + Double.pi / 2.0))
+        let dotFill: Color = colorScheme == .dark
+            ? Color.white.opacity(0.86)
+            : Color(white: 0.24).opacity(0.85)
+        let dotSize: CGFloat = max(3.4, stroke * 0.66)
+
+        return Circle()
+            .fill(dotFill)
+            .frame(width: dotSize, height: dotSize)
             .offset(x: x, y: y)
     }
 }
