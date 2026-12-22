@@ -6,7 +6,8 @@ if CommandLine.arguments.contains("--test-fetch") {
     Task {
         async let ag = AntigravityFetcher.fetch()
         async let cx = CodexFetcher.fetch()
-        let (agSnap, cxSnap) = await (ag, cx)
+        async let ak = ArkFetcher.fetch()
+        let (agSnap, cxSnap, akSnap) = await (ag, cx, ak)
 
         print("=== Antigravity ===")
         if let err = agSnap.errorMessage {
@@ -22,6 +23,17 @@ if CommandLine.arguments.contains("--test-fetch") {
         }
         print("Plan=\(cxSnap.formattedPlan ?? "-") Credits=\(cxSnap.formattedCredits ?? "-")")
         print("[Codex] 5h=\(cxSnap.fiveHour.formattedPercent) (\(cxSnap.fiveHour.formattedResetCountdown())) | 1w=\(cxSnap.weekly.formattedPercent) (\(cxSnap.weekly.formattedResetCountdown()))")
+
+        print("=== Ark Agent Plan ===")
+        if let akSnap = akSnap {
+            if let err = akSnap.errorMessage {
+                print("Error: \(err)")
+            }
+            print("Plan=\(akSnap.plan ?? "-") Badge=\(akSnap.formattedBadge ?? "-") Balance=\(akSnap.formattedBalanceSummary ?? "-")")
+            print("[Ark] \(akSnap.shortWindow.label)=\(akSnap.shortWindow.formattedPercent) (\(akSnap.shortWindow.formattedResetCountdown())) | \(akSnap.mainWindow.label)=\(akSnap.mainWindow.formattedPercent) (\(akSnap.mainWindow.formattedResetCountdown()))")
+        } else {
+            print("(byted-arkcli not installed)")
+        }
 
         semaphore.signal()
     }

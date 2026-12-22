@@ -575,3 +575,329 @@ struct CodexFetcher {
         )
     }
 }
+
+// MARK: - Ark Connector / ByteCloud Agent Plan Fetcher (`byted-arkcli`)
+
+struct ArkFetcher {
+    private struct SeatInfoResponse: Decodable {
+        let seat_id: String?
+        let control_plane: String?
+        let extra_pack_type: String?
+        let ok: Bool?
+        let error: ApiError?
+
+        struct ApiError: Decodable {
+            let message: String?
+        }
+    }
+
+    private struct UsagePlanResponse: Decodable {
+        let plan: String?
+        let edition: String?
+        let seat_id: String?
+        let currency: String?
+        let windows: [WindowEntry]?
+        let booster: BoosterEntry?
+        let ok: Bool?
+        let error: SeatInfoResponse.ApiError?
+
+        struct WindowEntry: Decodable {
+            let level: String?
+            let quota_amount: FlexibleDouble?
+            let used_amount: FlexibleDouble?
+            let remaining_amount: FlexibleDouble?
+            let subscribe_time: Double?
+            let reset_time: Double?
+            let duration_seconds: Double?
+        }
+
+        struct BoosterEntry: Decodable {
+            let currency: String?
+            let total_amount: FlexibleDouble?
+            let used_amount: FlexibleDouble?
+            let remaining_amount: FlexibleDouble?
+            let package_count: Int?
+        }
+    }
+
+    private struct FlexibleDouble: Decodable {
+        let value: Double?
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let d = try? container.decode(Double.self) {
+                self.value = d
+            } else if let s = try? container.decode(String.self), let d = Double(s) {
+                self.value = d
+            } else {
+                self.value = nil
+            }
+        }
+    }
+
+    static func isInstalled() -> Bool {
+        findBinary() != nil
+    }
+
+    private static func findBinary() -> String? {
+        CLIResolver.findBinary(
+            named: "byted-arkcli",
+            extraCandidates: [
+                "\(CLIResolver.homeDir)/.local/bin/byted-arkcli",
+                "\(CLIResolver.homeDir)/.local/share/byted-arkcli/bin/byted-arkcli",
+                "/opt/homebrew/bin/byted-arkcli",
+                "/usr/local/bin/byted-arkcli"
+            ]
+        )
+    }
+
+    /// Returns nil when `byted-arkcli` is not installed on this machine (so external users never see an Ark error).
+    static func fetch(timeoutSeconds: TimeInterval = 18) async -> ArkSnapshot? {
+        guard let arkPath = findBinary() else {
+            return nil
+        }
+
+        let emptyShort = QuotaWindow(label: "5h", remainingPercent: nil, resetDate: nil, statusNote: "未限制", windowDurationSeconds: 5 * 3600)
+        let emptyMain = QuotaWindow(label: "1m", remainingPercent: nil, resetDate: nil, statusNote: "—", windowDurationSeconds: 30 * 86_400)
+
+        do {
+            // Step 1: Discover active seat_id & control_plane (cn / i18n-bd)
+            let seatRaw = try await runProcess(
+                executablePath: arkPath,
+                arguments: ["plans", "get-seat-info", "--format", "json"],
+                timeoutSeconds: timeoutSeconds,
+                label: "Ark Seat"
+            )
+            let seat = try decodeJSON(SeatInfoResponse.self, from: seatRaw)
+            guard let seatId = seat.seat_id, !seatId.isEmpty else {
+                let msg = seat.error?.message ?? "未找到 Ark Agent Plan 席位"
+                return ArkSnapshot(
+                    plan: nil,
+                    edition: nil,
+                    currency: "USD",
+                    quotaAmount: nil,
+                    usedAmount: nil,
+                    remainingAmount: nil,
+                    boosterRemaining: nil,
+                    shortWindow: emptyShort,
+                    mainWindow: emptyMain,
+                    fetchedAt: Date(),
+                    errorMessage: msg
+                )
+            }
+            let site = (seat.control_plane?.isEmpty == false) ? seat.control_plane! : "cn"
+
+            // Step 2: Query live Agent Plan usage & USD windows
+            let usageRaw = try await runProcess(
+                executablePath: arkPath,
+                arguments: ["usage", "plan", "--seat-id", seatId, "--site", site, "--format", "json"],
+                timeoutSeconds: timeoutSeconds,
+                label: "Ark Plan"
+            )
+            let usage = try decodeJSON(UsagePlanResponse.self, from: usageRaw)
+            if usage.ok == false, let errMsg = usage.error?.message {
+                throw FetchError.processFailed(errMsg)
+            }
+
+            return mapUsage(usage)
+        } catch {
+            return ArkSnapshot(
+                plan: nil,
+                edition: nil,
+                currency: "USD",
+                quotaAmount: nil,
+                usedAmount: nil,
+                remainingAmount: nil,
+                boosterRemaining: nil,
+                shortWindow: emptyShort,
+                mainWindow: emptyMain,
+                fetchedAt: Date(),
+                errorMessage: error.localizedDescription
+            )
+        }
+    }
+
+    private static func mapUsage(_ usage: UsagePlanResponse) -> ArkSnapshot {
+        let windows = usage.windows ?? []
+
+        // Prefer explicit short-term window if present (<= 1 day), and monthly / longest window as mainWindow
+        let shortEntry = windows.first { w in
+            let lvl = (w.level ?? "").lowercased()
+            let dur = w.duration_seconds ?? 0
+            return lvl.contains("5h") || lvl.contains("hour") || (dur > 0 && dur <= 24 * 3600)
+        }
+
+        let mainEntry = windows.first { ($0.level ?? "").lowercased() == "monthly" }
+            ?? windows.first { ($0.level ?? "").lowercased() == "weekly" }
+            ?? windows.first { ($0.level ?? "").lowercased() == "subscribe_window" }
+            ?? windows.first
+
+        let shortWindow: QuotaWindow
+        if let s = shortEntry {
+            shortWindow = makeWindow(defaultLabel: "5h", entry: s)
+        } else {
+            shortWindow = QuotaWindow(label: "5h", remainingPercent: nil, resetDate: nil, statusNote: "未限制", windowDurationSeconds: 5 * 3600)
+        }
+
+        let mainWindow: QuotaWindow
+        if let m = mainEntry {
+            let lbl = labelForLevel(m.level, duration: m.duration_seconds)
+            mainWindow = makeWindow(defaultLabel: lbl, entry: m)
+        } else {
+            mainWindow = QuotaWindow(label: "1m", remainingPercent: nil, resetDate: nil, statusNote: "—", windowDurationSeconds: 30 * 86_400)
+        }
+
+        return ArkSnapshot(
+            plan: usage.plan,
+            edition: usage.edition,
+            currency: usage.currency ?? "USD",
+            quotaAmount: mainEntry?.quota_amount?.value,
+            usedAmount: mainEntry?.used_amount?.value,
+            remainingAmount: mainEntry?.remaining_amount?.value,
+            boosterRemaining: usage.booster?.remaining_amount?.value,
+            shortWindow: shortWindow,
+            mainWindow: mainWindow,
+            fetchedAt: Date(),
+            errorMessage: nil
+        )
+    }
+
+    private static func labelForLevel(_ level: String?, duration: Double?) -> String {
+        let lower = (level ?? "").lowercased()
+        if lower.contains("week") { return "1w" }
+        if lower.contains("month") { return "1m" }
+        if let dur = duration {
+            if dur <= 6 * 3600 { return "5h" }
+            if dur <= 8 * 86_400 { return "1w" }
+        }
+        return "1m"
+    }
+
+    private static func makeWindow(defaultLabel: String, entry: UsagePlanResponse.WindowEntry) -> QuotaWindow {
+        let quota = entry.quota_amount?.value ?? 0
+        let remaining = entry.remaining_amount?.value
+        let used = entry.used_amount?.value ?? 0
+
+        let pct: Double?
+        if quota > 0 {
+            let remVal = remaining ?? max(0, quota - used)
+            pct = min(max((remVal / quota) * 100.0, 0.0), 100.0)
+        } else {
+            pct = nil
+        }
+
+        let resetDate: Date?
+        if let rt = entry.reset_time, rt > 86400 {
+            // Ark returns reset_time in milliseconds (e.g. 1798732800000); handle seconds defensively too
+            let sec = rt > 1e11 ? (rt / 1000.0) : rt
+            resetDate = Date(timeIntervalSince1970: sec)
+        } else {
+            resetDate = nil
+        }
+
+        let dur: TimeInterval
+        if let d = entry.duration_seconds, d > 0 {
+            dur = d
+        } else if let st = entry.subscribe_time, let rt = entry.reset_time, rt > st {
+            let diff = rt - st
+            dur = diff > 1e8 ? (diff / 1000.0) : diff
+        } else {
+            dur = defaultLabel == "5h" ? 5 * 3600 : (defaultLabel == "1w" ? 7 * 86_400 : 30 * 86_400)
+        }
+
+        return QuotaWindow(
+            label: defaultLabel,
+            remainingPercent: pct,
+            resetDate: resetDate,
+            statusNote: nil,
+            windowDurationSeconds: dur
+        )
+    }
+
+    private static func decodeJSON<T: Decodable>(_ type: T.Type, from raw: String) throws -> T {
+        guard let start = raw.firstIndex(of: "{"),
+              let end = raw.lastIndex(of: "}") else {
+            throw FetchError.invalidOutput("未返回有效 JSON")
+        }
+        let slice = String(raw[start...end])
+        guard let data = slice.data(using: .utf8) else {
+            throw FetchError.invalidOutput("编码无效")
+        }
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    private static func runProcess(
+        executablePath: String,
+        arguments: [String],
+        timeoutSeconds: TimeInterval,
+        label: String
+    ) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(fileURLWithPath: executablePath)
+                process.arguments = arguments
+                process.environment = CLIResolver.defaultEnvironment
+
+                let stdoutPipe = Pipe()
+                let stderrPipe = Pipe()
+                process.standardOutput = stdoutPipe
+                process.standardError = stderrPipe
+                process.standardInput = FileHandle.nullDevice
+
+                let lock = NSLock()
+                var finished = false
+                var stdoutData = Data()
+                var stderrData = Data()
+
+                let finishOnce: (Result<String, Error>) -> Void = { result in
+                    lock.lock()
+                    defer { lock.unlock() }
+                    guard !finished else { return }
+                    finished = true
+                    continuation.resume(with: result)
+                }
+
+                let group = DispatchGroup()
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    stdoutData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+                group.enter()
+                DispatchQueue.global(qos: .utility).async {
+                    stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
+                    group.leave()
+                }
+
+                do {
+                    try process.run()
+                } catch {
+                    finishOnce(.failure(FetchError.processFailed("启动 \(label) 失败: \(error.localizedDescription)")))
+                    return
+                }
+
+                let timeoutWork = DispatchWorkItem {
+                    if process.isRunning {
+                        process.terminate()
+                    }
+                    finishOnce(.failure(FetchError.timeout(label)))
+                }
+                DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + timeoutSeconds, execute: timeoutWork)
+
+                process.waitUntilExit()
+                timeoutWork.cancel()
+                group.wait()
+
+                let outStr = String(data: stdoutData, encoding: .utf8) ?? ""
+                let errStr = String(data: stderrData, encoding: .utf8) ?? ""
+
+                if !outStr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    finishOnce(.success(outStr))
+                } else {
+                    let detail = errStr.split(separator: "\n").last.map(String.init) ?? "退出码 \(process.terminationStatus)"
+                    finishOnce(.failure(FetchError.processFailed(detail)))
+                }
+            }
+        }
+    }
+}

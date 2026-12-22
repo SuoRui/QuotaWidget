@@ -4,6 +4,7 @@ enum ModelBrand {
     case gemini
     case claude
     case codex
+    case ark
 }
 
 // MARK: - Google Gemini 4-Point Concave Star
@@ -118,6 +119,45 @@ struct OpenAIBlossomShape: Shape {
     }
 }
 
+// MARK: - ByteCloud Ark Geometric Prism Sail Emblem
+
+struct ArkPrismShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        let cx = rect.midX
+        let top = CGPoint(x: cx, y: rect.minY + h * 0.08)
+        let bottomLeft = CGPoint(x: rect.minX + w * 0.12, y: rect.maxY - h * 0.12)
+        let bottomRight = CGPoint(x: rect.maxX - w * 0.12, y: rect.maxY - h * 0.12)
+        let innerPeak = CGPoint(x: cx, y: rect.minY + h * 0.44)
+        let innerLeft = CGPoint(x: rect.minX + w * 0.34, y: rect.maxY - h * 0.12)
+        let innerRight = CGPoint(x: rect.maxX - w * 0.34, y: rect.maxY - h * 0.12)
+
+        var path = Path()
+        // Outer chevron / mountain prism silhouette
+        path.move(to: top)
+        path.addLine(to: bottomRight)
+        path.addLine(to: innerRight)
+        path.addLine(to: innerPeak)
+        path.addLine(to: innerLeft)
+        path.addLine(to: bottomLeft)
+        path.closeSubpath()
+
+        // Inner floating diamond core
+        let coreTop = CGPoint(x: cx, y: rect.minY + h * 0.62)
+        let coreRight = CGPoint(x: cx + w * 0.12, y: rect.minY + h * 0.76)
+        let coreBottom = CGPoint(x: cx, y: rect.maxY - h * 0.10)
+        let coreLeft = CGPoint(x: cx - w * 0.12, y: rect.minY + h * 0.76)
+        path.move(to: coreTop)
+        path.addLine(to: coreRight)
+        path.addLine(to: coreBottom)
+        path.addLine(to: coreLeft)
+        path.closeSubpath()
+
+        return path
+    }
+}
+
 // MARK: - Unified Brand Mark View
 
 struct BrandMarkView: View {
@@ -181,6 +221,23 @@ struct BrandMarkView: View {
                 .frame(width: size, height: size)
                 .shadow(
                     color: useDarkPalette ? Color(red: 0.22, green: 0.92, blue: 0.56).opacity(0.40) : .clear,
+                    radius: 2
+                )
+
+        case .ark:
+            ArkPrismShape()
+                .fill(
+                    LinearGradient(
+                        colors: useDarkPalette
+                            ? [Color(red: 1.0, green: 0.86, blue: 0.94), Color(red: 0.98, green: 0.54, blue: 0.82)]
+                            : [Color(red: 0.88, green: 0.16, blue: 0.48), Color(red: 0.60, green: 0.20, blue: 0.82)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+                .frame(width: size, height: size)
+                .shadow(
+                    color: useDarkPalette ? Color(red: 0.96, green: 0.36, blue: 0.68).opacity(0.42) : .clear,
                     radius: 2
                 )
         }

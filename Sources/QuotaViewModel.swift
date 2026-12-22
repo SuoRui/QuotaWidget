@@ -6,6 +6,7 @@ import WidgetKit
 final class QuotaViewModel: ObservableObject {
     @Published var antigravity: AntigravitySnapshot?
     @Published var codex: CodexSnapshot?
+    @Published var ark: ArkSnapshot?
     @Published var isRefreshing: Bool = false
     @Published var isHoveringCard: Bool = false
     @Published var selectedTab: DashboardTab = .overview
@@ -77,6 +78,14 @@ final class QuotaViewModel: ObservableObject {
         }
     }
 
+    @Published var showArkQuota: Bool {
+        didSet {
+            UserDefaults.standard.set(showArkQuota, forKey: Keys.showArkQuota)
+            saveCache()
+            onSummaryUpdated?()
+        }
+    }
+
     @Published var launchAtLogin: Bool {
         didSet {
             LaunchAgentManager.setEnabled(launchAtLogin)
@@ -103,11 +112,13 @@ final class QuotaViewModel: ObservableObject {
         static let showMenuBarText = "QuotaWidget.showMenuBarText"
         static let isVisible = "QuotaWidget.isVisible"
         static let antigravityPlanTier = "QuotaWidget.antigravityPlanTier"
+        static let showArkQuota = "QuotaWidget.showArkQuota"
     }
 
     private struct DiskCache: Codable {
         let antigravity: AntigravitySnapshot?
         let codex: CodexSnapshot?
+        let ark: ArkSnapshot?
         let lastUpdated: Date?
     }
 
@@ -134,6 +145,11 @@ final class QuotaViewModel: ObservableObject {
             self.showFloatingWidget = defaults.bool(forKey: Keys.isVisible)
         }
         self.antigravityPlanTier = defaults.string(forKey: Keys.antigravityPlanTier) ?? "pro"
+        if defaults.object(forKey: Keys.showArkQuota) == nil {
+            self.showArkQuota = true
+        } else {
+            self.showArkQuota = defaults.bool(forKey: Keys.showArkQuota)
+        }
         self.launchAtLogin = LaunchAgentManager.isEnabled()
 
         loadCache()
@@ -147,10 +163,12 @@ final class QuotaViewModel: ObservableObject {
         activeRefreshTask = Task { [weak self] in
             guard let self = self else { return }
             let tier = self.antigravityPlanTier
+            let fetchArk = self.showArkQuota
             async let agResult = AntigravityFetcher.fetch(preferredPlanTier: tier)
             async let cxResult = CodexFetcher.fetch()
+            async let arkResult: ArkSnapshot? = fetchArk ? ArkFetcher.fetch() : nil
 
-            let (newAg, newCx) = await (agResult, cxResult)
+            let (newAg, newCx, newArk) = await (agResult, cxResult, arkResult)
 
             // Preserve last good groups if transient error occurs, while surfacing error message
             if newAg.errorMessage == nil || self.antigravity == nil {
@@ -177,6 +195,28 @@ final class QuotaViewModel: ObservableObject {
                     fetchedAt: prev.fetchedAt,
                     errorMessage: newCx.errorMessage
                 )
+            }
+
+            if let newArk = newArk {
+                if newArk.errorMessage == nil || self.ark == nil {
+                    self.ark = newArk
+                } else if let prev = self.ark {
+                    self.ark = ArkSnapshot(
+                        plan: prev.plan,
+                        edition: prev.edition,
+                        currency: prev.currency,
+                        quotaAmount: prev.quotaAmount,
+                        usedAmount: prev.usedAmount,
+                        remainingAmount: prev.remainingAmount,
+                        boosterRemaining: prev.boosterRemaining,
+                        shortWindow: prev.shortWindow,
+                        mainWindow: prev.mainWindow,
+                        fetchedAt: prev.fetchedAt,
+                        errorMessage: newArk.errorMessage
+                    )
+                }
+            } else if !fetchArk {
+                self.ark = nil
             }
 
             self.lastUpdated = Date()
@@ -228,6 +268,10 @@ final class QuotaViewModel: ObservableObject {
         } else {
             cxStr = "CX --"
         }
+
+        if showArkQuota, let arkPct = ark?.headlinePercent {
+            return " \(agStr) · \(cxStr) · AK \(arkPct)%"
+        }
         return " \(agStr) · \(cxStr)"
     }
 
@@ -265,6 +309,7 @@ final class QuotaViewModel: ObservableObject {
         }
         self.antigravity = cached.antigravity
         self.codex = cached.codex
+        self.ark = self.showArkQuota ? cached.ark : nil
         self.lastUpdated = cached.lastUpdated
     }
 
@@ -274,7 +319,12 @@ final class QuotaViewModel: ObservableObject {
     }
 
     private func saveCache() {
-        let cache = DiskCache(antigravity: antigravity, codex: codex, lastUpdated: lastUpdated)
+        let cache = DiskCache(
+            antigravity: antigravity,
+            codex: codex,
+            ark: showArkQuota ? ark : nil,
+            lastUpdated: lastUpdated
+        )
         if let data = try? JSONEncoder().encode(cache) {
             try? data.write(to: Self.cacheURL, options: .atomic)
             WidgetCenter.shared.reloadAllTimelines()

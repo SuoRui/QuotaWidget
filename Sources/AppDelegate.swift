@@ -269,7 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let panel = panel else { return }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            let targetWidth: CGFloat = 348
+            let hasArk = self.viewModel.showArkQuota && (self.viewModel.ark?.mainWindow.remainingPercent != nil || self.viewModel.ark?.shortWindow.remainingPercent != nil)
+            let targetWidth: CGFloat = hasArk ? 388 : 348
             let targetHeight: CGFloat = 168
             let oldFrame = panel.frame
             if abs(oldFrame.height - targetHeight) > 1 || abs(oldFrame.width - targetWidth) > 1 {
@@ -434,6 +435,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 let crItem = NSMenuItem(title: "  余额: \(cr)", action: nil, keyEquivalent: "")
                 crItem.isEnabled = false
                 menu.addItem(crItem)
+            }
+        }
+
+        if viewModel.showArkQuota, let ak = viewModel.ark,
+           ak.mainWindow.remainingPercent != nil || ak.shortWindow.remainingPercent != nil {
+            let title = ak.formattedBadge.map { "Ark Agent Plan (\($0))" } ?? "Ark Agent Plan"
+            let header = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            header.isEnabled = false
+            menu.addItem(header)
+            let text = "  \(ak.mainWindow.label): \(ak.mainWindow.formattedPercent) (\(ak.mainWindow.formattedResetCountdown()))"
+            let line = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            line.isEnabled = false
+            menu.addItem(line)
+            if let bal = ak.formattedBalanceSummary {
+                let balItem = NSMenuItem(title: "  余额: \(bal)", action: nil, keyEquivalent: "")
+                balItem.isEnabled = false
+                menu.addItem(balItem)
             }
         }
 

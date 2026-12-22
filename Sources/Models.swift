@@ -196,6 +196,67 @@ struct CodexSnapshot: Equatable, Codable {
     }
 }
 
+// MARK: - Ark Connector / ByteCloud Agent Plan Models
+
+struct ArkSnapshot: Equatable, Codable {
+    let plan: String?
+    let edition: String?
+    let currency: String
+    let quotaAmount: Double?
+    let usedAmount: Double?
+    let remainingAmount: Double?
+    let boosterRemaining: Double?
+    let shortWindow: QuotaWindow        // 5h if present, otherwise unrestricted
+    let mainWindow: QuotaWindow         // monthly (1m) or primary window
+    let fetchedAt: Date
+    let errorMessage: String?
+
+    var formattedBadge: String? {
+        if let p = plan?.lowercased() {
+            if p.contains("team") { return "TEAM" }
+            if p.contains("pro") { return "PRO" }
+        }
+        if let e = edition, !e.isEmpty {
+            return e.prefix(4).uppercased()
+        }
+        return "PLAN"
+    }
+
+    var formattedBalanceSummary: String? {
+        guard let rem = remainingAmount else { return nil }
+        let symbol = currency.uppercased() == "USD" ? "$" : "\(currency) "
+        if let total = quotaAmount, total > 0 {
+            return String(format: "%@%.1f / %@%.0f", symbol, rem, symbol, total)
+        }
+        return String(format: "%@%.1f", symbol, rem)
+    }
+
+    var formattedShortBalance: String? {
+        guard let rem = remainingAmount else { return nil }
+        let symbol = currency.uppercased() == "USD" ? "$" : ""
+        if rem >= 100 {
+            return String(format: "%@%.0f", symbol, rem)
+        }
+        return String(format: "%@%.1f", symbol, rem)
+    }
+
+    var formattedBooster: String? {
+        guard let b = boosterRemaining, b > 0.001 else { return nil }
+        let symbol = currency.uppercased() == "USD" ? "$" : "\(currency) "
+        return String(format: "+%@%.1f", symbol, b)
+    }
+
+    var headlinePercent: Int? {
+        if let pct = mainWindow.remainingPercent {
+            return Int(pct.rounded())
+        }
+        if let pct = shortWindow.remainingPercent {
+            return Int(pct.rounded())
+        }
+        return nil
+    }
+}
+
 // MARK: - App Preferences
 
 enum WidgetPinMode: String, CaseIterable, Identifiable {

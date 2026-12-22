@@ -179,6 +179,9 @@ struct DashboardWindowView: View {
                 HStack(spacing: 6) {
                     SourceStatusChip(name: "agy", isOK: viewModel.antigravity?.errorMessage == nil && viewModel.antigravity != nil)
                     SourceStatusChip(name: "codex", isOK: viewModel.codex?.errorMessage == nil && viewModel.codex != nil)
+                    if viewModel.showArkQuota && (viewModel.ark != nil || ArkFetcher.isInstalled()) {
+                        SourceStatusChip(name: "ark", isOK: viewModel.ark?.errorMessage == nil && viewModel.ark != nil)
+                    }
                 }
             }
 
@@ -270,6 +273,40 @@ struct DashboardWindowView: View {
                     .padding(.vertical, 6)
                 }
             }
+
+            // Ark Agent Plan Card (auto-shown when byted-arkcli is installed & enabled)
+            if viewModel.showArkQuota && (viewModel.ark != nil || ArkFetcher.isInstalled()) {
+                DashboardSectionCard(
+                    title: "Ark Agent Plan",
+                    brand: .ark,
+                    gradient: [Color(red: 0.96, green: 0.34, blue: 0.60), Color(red: 0.70, green: 0.30, blue: 0.92)],
+                    badges: arkBadges,
+                    errorMessage: viewModel.ark?.errorMessage
+                ) {
+                    if let ak = viewModel.ark {
+                        HStack(spacing: 12) {
+                            DashboardQuotaRingCard(
+                                title: "短期窗口 (\(ak.shortWindow.label))",
+                                window: ak.shortWindow,
+                                now: viewModel.nowTick
+                            )
+                            DashboardQuotaRingCard(
+                                title: ak.mainWindow.label == "1m" ? "月度窗口 (1m)" : "主窗口 (\(ak.mainWindow.label))",
+                                window: ak.mainWindow,
+                                now: viewModel.nowTick
+                            )
+                        }
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("正在获取 Ark Agent Plan 额度...")
+                                .font(.system(size: 12, design: .rounded))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 6)
+                    }
+                }
+            }
         }
     }
 
@@ -286,6 +323,20 @@ struct DashboardWindowView: View {
         }
         if let cr = viewModel.codex?.formattedCredits {
             result.append((cr, .secondary))
+        }
+        return result
+    }
+
+    private var arkBadges: [(String, Color)] {
+        var result: [(String, Color)] = []
+        if let badge = viewModel.ark?.formattedBadge {
+            result.append((badge, Color(red: 0.94, green: 0.34, blue: 0.60)))
+        }
+        if let bal = viewModel.ark?.formattedBalanceSummary {
+            result.append((bal, .secondary))
+        }
+        if let boost = viewModel.ark?.formattedBooster {
+            result.append(("加量包 \(boost)", Color(red: 0.74, green: 0.36, blue: 0.94)))
         }
         return result
     }
@@ -461,6 +512,17 @@ struct DashboardWindowView: View {
                         }
                         .labelsHidden()
                         .frame(width: 110)
+                    }
+
+                    Divider().opacity(0.4)
+
+                    SettingsRow(
+                        title: "显示 Ark Agent Plan 额度",
+                        subtitle: "通过本机 byted-arkcli 读取字节云方舟员工 Agent Plan 套餐余额（未安装时自动隐藏）"
+                    ) {
+                        Toggle("", isOn: $viewModel.showArkQuota)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
                     }
                 }
             }

@@ -75,6 +75,17 @@ private struct FloatingProviderTheme {
         lightOuterText: Color(red: 0.04, green: 0.58, blue: 0.36),
         lightInnerText: Color(red: 0.04, green: 0.52, blue: 0.56)
     )
+
+    static let ark = FloatingProviderTheme(
+        title: "Ark",
+        brand: .ark,
+        outerStart: Color(red: 0.98, green: 0.38, blue: 0.62),
+        outerEnd: Color(red: 0.88, green: 0.24, blue: 0.56),
+        innerStart: Color(red: 0.82, green: 0.40, blue: 0.96),
+        innerEnd: Color(red: 0.64, green: 0.28, blue: 0.90),
+        lightOuterText: Color(red: 0.80, green: 0.14, blue: 0.42),
+        lightInnerText: Color(red: 0.54, green: 0.18, blue: 0.78)
+    )
 }
 
 private struct FloatingRingItem: Identifiable {
@@ -129,6 +140,19 @@ struct QuotaWidgetView: View {
                 tooltip: tip
             ))
         }
+        if viewModel.showArkQuota, let ak = viewModel.ark,
+           ak.mainWindow.remainingPercent != nil || ak.shortWindow.remainingPercent != nil {
+            let balStr = ak.formattedBalanceSummary.map { "\n余额: \($0)" } ?? ""
+            let tip = "Ark Agent Plan (\(ak.formattedBadge ?? "PLAN"))\n\(ak.shortWindow.label): \(ak.shortWindow.formattedPercent) (\(ak.shortWindow.formattedResetCountdown(now: viewModel.nowTick)))\n\(ak.mainWindow.label): \(ak.mainWindow.formattedPercent) (\(ak.mainWindow.formattedResetCountdown(now: viewModel.nowTick)))\(balStr)"
+            items.append(FloatingRingItem(
+                id: "ark",
+                theme: .ark,
+                fiveHour: ak.shortWindow,
+                weekly: ak.mainWindow,
+                badgeText: ak.formattedBadge,
+                tooltip: tip
+            ))
+        }
         return items
     }
 
@@ -145,35 +169,37 @@ struct QuotaWidgetView: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 112)
             } else {
-                HStack(spacing: 8) {
+                HStack(spacing: ringItems.count >= 4 ? 5 : 8) {
                     ForEach(ringItems) { item in
                         let outerTint = item.theme.outerLabelColor(for: colorScheme)
                         let innerTint = item.theme.innerLabelColor(for: colorScheme)
+                        let compact = ringItems.count >= 4
 
-                        VStack(spacing: 4) {
+                        VStack(spacing: 3.5) {
                             FloatingDualRingGauge(
                                 theme: item.theme,
                                 fiveHour: item.fiveHour,
                                 weekly: item.weekly,
-                                now: viewModel.nowTick
+                                now: viewModel.nowTick,
+                                compact: compact
                             )
 
-                            HStack(spacing: 4) {
+                            HStack(spacing: 3) {
                                 Text(item.theme.title)
-                                    .font(.system(size: 10.5, weight: .semibold, design: .rounded))
+                                    .font(.system(size: compact ? 10 : 10.5, weight: .semibold, design: .rounded))
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
                                 if let badge = item.badgeText {
                                     Text(badge)
-                                        .font(.system(size: 7.5, weight: .bold, design: .rounded))
+                                        .font(.system(size: compact ? 7 : 7.5, weight: .bold, design: .rounded))
                                         .foregroundStyle(outerTint)
-                                        .padding(.horizontal, 4)
+                                        .padding(.horizontal, compact ? 3 : 4)
                                         .padding(.vertical, 0.8)
                                         .background(Capsule().fill(outerTint.opacity(colorScheme == .dark ? 0.20 : 0.14)))
                                 }
                             }
 
-                            HStack(spacing: 3) {
+                            HStack(spacing: 2.5) {
                                 Text(item.fiveHour.formattedPercent)
                                     .foregroundStyle(item.fiveHour.remainingPercent == nil ? Color.secondary.opacity(0.65) : outerTint)
                                 Text("/")
@@ -181,12 +207,12 @@ struct QuotaWidgetView: View {
                                 Text(item.weekly.formattedPercent)
                                     .foregroundStyle(item.weekly.remainingPercent == nil ? Color.secondary.opacity(0.65) : innerTint)
                             }
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                            .font(.system(size: compact ? 11 : 12, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .lineLimit(1)
 
                             Text("\(item.fiveHour.formattedResetCountdown(now: viewModel.nowTick, compact: true)) · \(item.weekly.formattedResetCountdown(now: viewModel.nowTick, compact: true))")
-                                .font(.system(size: 8.5, weight: .medium, design: .rounded))
+                                .font(.system(size: compact ? 8 : 8.5, weight: .medium, design: .rounded))
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                                 .lineLimit(1)
@@ -198,9 +224,9 @@ struct QuotaWidgetView: View {
                 .padding(.bottom, 2)
             }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 14)
         .padding(.vertical, 13)
-        .frame(width: 348, height: 168)
+        .frame(width: ringItems.count >= 4 ? 388 : 348, height: 168)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .overlay(
@@ -375,21 +401,25 @@ private struct FloatingDualRingGauge: View {
     let fiveHour: QuotaWindow
     let weekly: QuotaWindow
     let now: Date
+    var compact: Bool = false
 
-    private let outerDiameter: CGFloat = 64
-    private let outerStroke: CGFloat = 5.8
-    private let innerStroke: CGFloat = 5.0
+    private var outerDiameter: CGFloat { compact ? 56 : 64 }
+    private var outerStroke: CGFloat { compact ? 5.2 : 5.8 }
+    private var innerStroke: CGFloat { compact ? 4.5 : 5.0 }
 
     private var innerDiameter: CGFloat {
-        outerDiameter - outerStroke * 2 - 6.0
+        outerDiameter - outerStroke * 2 - (compact ? 5.5 : 6.0)
     }
 
     var body: some View {
-        ZStack {
+        let unifiedDotSize = max(4.0, innerStroke * 0.80)
+
+        return ZStack {
             ringLayer(
                 window: fiveHour,
                 diameter: outerDiameter,
                 stroke: outerStroke,
+                dotSize: unifiedDotSize,
                 track: Color.primary.opacity(colorScheme == .dark ? 0.13 : 0.08),
                 startColor: theme.outerStart,
                 endColor: theme.outerEnd,
@@ -402,6 +432,7 @@ private struct FloatingDualRingGauge: View {
                 window: weekly,
                 diameter: innerDiameter,
                 stroke: innerStroke,
+                dotSize: unifiedDotSize,
                 track: Color.primary.opacity(colorScheme == .dark ? 0.11 : 0.075),
                 startColor: theme.innerStart,
                 endColor: theme.innerEnd,
@@ -411,7 +442,7 @@ private struct FloatingDualRingGauge: View {
             )
 
             // Center brand mark
-            BrandMarkView(brand: theme.brand, size: 18)
+            BrandMarkView(brand: theme.brand, size: compact ? 15.5 : 18)
         }
         .frame(width: outerDiameter + outerStroke, height: outerDiameter + outerStroke)
     }
@@ -421,6 +452,7 @@ private struct FloatingDualRingGauge: View {
         window: QuotaWindow,
         diameter: CGFloat,
         stroke: CGFloat,
+        dotSize: CGFloat,
         track: Color,
         startColor: Color,
         endColor: Color,
@@ -453,7 +485,7 @@ private struct FloatingDualRingGauge: View {
                 paceTickMarker(
                     fraction: timeFrac,
                     radius: diameter / 2.0,
-                    stroke: stroke
+                    dotSize: dotSize
                 )
             }
         } else {
@@ -469,7 +501,7 @@ private struct FloatingDualRingGauge: View {
     private func paceTickMarker(
         fraction: Double,
         radius: CGFloat,
-        stroke: CGFloat
+        dotSize: CGFloat
     ) -> some View {
         let clamped = min(max(fraction, 0.0), 1.0)
         let angle = -Double.pi / 2.0 + 2.0 * Double.pi * clamped
@@ -477,9 +509,8 @@ private struct FloatingDualRingGauge: View {
         let y = CGFloat(sin(angle)) * radius
 
         let dotFill: Color = colorScheme == .dark
-            ? Color.white.opacity(0.86)
+            ? Color.white.opacity(0.88)
             : Color(white: 0.24).opacity(0.85)
-        let dotSize: CGFloat = max(3.4, stroke * 0.66)
 
         return Circle()
             .fill(dotFill)

@@ -5,7 +5,7 @@
 <h1 align="center">QuotaWidget (AI Quotas)</h1>
 
 <p align="center">
-  轻量级原生 macOS 桌面小组件与订阅额度监控应用，实时追踪 <b>Antigravity (Gemini / Claude)</b> 与 <b>OpenAI Codex</b> 的 <b>5h</b> 及 <b>1w</b> 剩余额度。
+  轻量级原生 macOS 桌面小组件与订阅额度监控应用，实时追踪 <b>Antigravity (Gemini / Claude)</b>、<b>OpenAI Codex</b> 与 <b>Ark Agent Plan</b> 的滚动 / 周期剩余额度与重置进度。
 </p>
 
 <p align="center">
@@ -21,13 +21,14 @@
 
 - **半透明双圆环桌面小组件（仿 macOS 原生电池小组件风格）**
   - 同时提供 **macOS 系统原生 WidgetKit 小组件**（中号 Medium / 大号 Large，右键桌面 →「编辑小组件」添加）与**独立桌面悬浮毛玻璃卡片**。
-  - **外环 = `5h` 滚动窗口**、**内环 = `1w` 每周窗口**（未限制窗口自动显示虚线环）。
-  - 专属厂商配色与自定义矢量模型标记：
+  - **外环 = `5h` 滚动窗口**、**内环 = `1w` / `1m` 周期窗口**（未限制窗口自动显示虚线环）；轨道内置无边框**重置进度小圆点**，直观对比剩余额度与剩余时间节奏（自动适配深色 / 浅色模式）。
+  - 专属厂商配色与自定义矢量模型标记（支持 3 环 / 4 环自动布局）：
     - **Gemini (`PRO`)**：天青蓝 / 电光靛双环 + Gemini 四角星标
     - **Claude**：琥珀金 / 珊瑚橙双环 + Claude 日芒星标
     - **Codex (`PRO`)**：薄荷绿 / 青碧绿双环 + OpenAI 六瓣花环
+    - **Ark (`TEAM` / Agent Plan)**：玫瑰红 / 品红双环 + 多面棱镜标（实时展示月度剩余余额与 `1m` 重置倒计时；未安装 `byted-arkcli` 时自动隐藏）
 - **原生 macOS 管理界面**
-  - 毛玻璃侧边栏 + 额度总览 / 桌面小组件 / 同步与偏好三大面板，完整展示各模型组 `5h` & `1w` 剩余比例、倒计时、精确本地重置时间与 Codex 积分余额。
+  - 毛玻璃侧边栏 + 额度总览 / 桌面小组件 / 同步与偏好三大面板，完整展示各模型组 `5h` & `1w`/`1m` 剩余比例、倒计时、精确本地重置时间、Codex 积分余额与 Ark 月度余额。
   - 支持**关闭顶部状态栏图标**（不占菜单栏空间，随时可从「应用程序」或 Spotlight 重新打开管理界面）。
   - 关闭管理窗口后自动隐藏程序坞图标，静默驻留后台持续为系统小组件同步数据。
 - **全自动同步机制**
@@ -44,6 +45,7 @@
 - **本地 CLI（至少登录其中之一）**：
   - **Antigravity CLI (`agy`)**：通过官方 `agy -p "/usage" --output-format json` 读取本地登录态额度
   - **Codex CLI (`codex`)**：通过官方 `codex app-server` JSON-RPC `account/rateLimits/read` 读取实时限额与积分余额
+  - **Ark Connector CLI (`byted-arkcli`，可选)**：通过官方 `byted-arkcli plans get-seat-info` 与 `byted-arkcli usage plan` 读取 Agent Plan 套餐与月度余额
 
 > 应用完全在本地运行，不上传任何凭据或个人数据，也不会读取浏览器 Cookie。
 
@@ -100,8 +102,8 @@ cd QuotaWidget
 QuotaWidget/
 ├── Sources/
 │   ├── Models.swift                       # 额度数据模型、倒计时与重置时间格式化
-│   ├── BrandMarks.swift                   # Gemini / Claude / OpenAI 原生矢量标记
-│   ├── QuotaFetchers.swift                # agy CLI & codex app-server 并发拉取与解析
+│   ├── BrandMarks.swift                   # Gemini / Claude / OpenAI / Ark 原生矢量标记
+│   ├── QuotaFetchers.swift                # agy / codex app-server / byted-arkcli 并发拉取与解析
 │   ├── QuotaViewModel.swift               # 定时刷新调度、本地缓存、LaunchAgent 管理
 │   ├── WidgetView.swift                   # 半透明双环独立桌面卡片
 │   ├── DashboardWindowView.swift          # 原生 macOS 管理界面（总览/小组件/偏好）
@@ -127,7 +129,7 @@ QuotaWidget/
 ## 常见问题
 
 - **为什么原生桌面小组件需要保持主程序在后台运行？**
-  macOS 原生 WidgetKit 扩展运行在严格沙盒中，无法直接拉起外部 CLI（`agy` / `codex`）。因此由轻量主程序在后台定时拉取额度、写入 `~/Library/Application Support/QuotaWidget/cache.json`，并通过 `WidgetCenter.shared.reloadAllTimelines()` 立即推送更新到桌面小组件。
+  macOS 原生 WidgetKit 扩展运行在严格沙盒中，无法直接拉起外部 CLI（`agy` / `codex` / `byted-arkcli`）。因此由轻量主程序在后台定时拉取额度、写入 `~/Library/Application Support/QuotaWidget/cache.json`，并通过 `WidgetCenter.shared.reloadAllTimelines()` 立即推送更新到桌面小组件。
 - **关闭状态栏图标后，如何重新打开管理界面？**
   直接通过 **Spotlight**（`⌘ + Space`）搜索 **AI Quotas**，或在「应用程序」中双击 `QuotaWidget.app`，即可立即唤出管理界面。
 - **Antigravity 的套餐徽章（PRO / ULTRA / FREE）怎么改？**
